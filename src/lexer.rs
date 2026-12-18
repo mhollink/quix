@@ -1,3 +1,6 @@
+//! Lex one physical line into tokens. Unicode iteration is deliberate:
+//! indexing bytes would split mathematical operators such as × and ÷.
+
 use crate::error::{Error, Location, Phase};
 use crate::token::Token;
 
@@ -15,7 +18,13 @@ pub(crate) fn lex(input: &str, location: Location) -> Result<Vec<Token>, Error> 
             '%' => Token::Modulo,
             '.' => Token::Dot,
             ':' => Token::Colon,
+            '=' if chars.next_if_eq(&'=').is_some() => Token::EqualEqual,
             '=' => Token::Equals,
+            '!' if chars.next_if_eq(&'=').is_some() => Token::NotEqual,
+            '<' if chars.next_if_eq(&'=').is_some() => Token::LessEqual,
+            '<' => Token::Less,
+            '>' if chars.next_if_eq(&'=').is_some() => Token::GreaterEqual,
+            '>' => Token::Greater,
             ';' => Token::Semicolon,
             '(' => Token::OpenParen,
             ')' => Token::CloseParen,
@@ -56,6 +65,7 @@ pub(crate) fn lex(input: &str, location: Location) -> Result<Vec<Token>, Error> 
                 {
                     name.push(chars.next().expect("peeked character"));
                 }
+                // Normalize once here so every later lookup is case-insensitive.
                 Token::Variable(name.to_ascii_uppercase())
             }
             first if first.is_ascii_digit() => {

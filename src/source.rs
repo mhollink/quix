@@ -1,3 +1,5 @@
+//! Physical layout is validated before parsing. Borrowed source slices avoid copying the entire input; the caller owns the source string.
+
 use crate::error::{Error, Location, Phase};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

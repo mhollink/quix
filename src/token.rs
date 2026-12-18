@@ -1,3 +1,5 @@
+//! Tokens are lexical units, not expressions: the parser gives them meaning.
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Token {
     Word(String),
@@ -12,6 +14,12 @@ pub(crate) enum Token {
     Dot,
     Colon,
     Equals,
+    EqualEqual,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
     Semicolon,
     OpenParen,
     CloseParen,

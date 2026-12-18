@@ -1,8 +1,8 @@
 # Quix language specification
 
-**Revision:** 0.1.0 (initial subset)
+**Revision:** 0.2.0
 
-This document describes the intended behavior of the starter interpreter, not
+This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
 
 ## 1. Physical source
@@ -14,7 +14,7 @@ every feature under consideration for the language.
 - A bare line number or a number followed by spaces is a numbered spacer.
   Unnumbered blank lines are not allowed.
 - For nonempty source text, the number is followed by one ASCII space.
-  The four indentation spaces for statements come *after* that separator.
+  The four indentation spaces per nesting level come *after* that separator.
 - Tabs are forbidden anywhere, including inside strings.
 - No physical line may exceed 72 Unicode scalar values, excluding its LF
   or CRLF terminator. This is a character count, not a UTF-8 byte limit or
@@ -28,28 +28,36 @@ every feature under consideration for the language.
 Ignoring numbered spacers, a program contains, in order:
 
 ```ebnf
-program   = identification, program_id, procedure,
-            { declaration | display }, exit, end ;
+program   = identification, program_id, procedure, block, exit, end ;
+block     = { declaration | assignment | display | if | perform } ;
 identification = "IDENTIFICATION DIVISION;" ;
 program_id     = "PROGRAM-ID. ", identifier, ";" ;
 procedure      = "PROCEDURE DIVISION;" ;
 declaration    = "LET", variable, ":", type, "=", expression, ";" ;
+assignment     = "SET", variable, "TO", expression, ";" ;
 display        = "DISPLAY", expression, ";" ;
+if             = "IF", expression, "THEN;", block,
+                 [ "OTHERWISE;", block ], "END IF;" ;
+perform        = "PERFORM VARYING", variable, "FROM", expression,
+                 "BY", expression, "UNTIL", expression, ";",
+                 block, "END PERFORM;" ;
 exit           = "EXIT PROGRAM WITH", expression, ";" ;
 end            = "END PROGRAM ", identifier, ";" ;
-type           = "INTEGER" | "STRING" ;
+type           = "INTEGER" | "STRING" | "BOOLEAN" ;
 ```
 
 Header and closing lines must match their exact spelling and spacing with no
-indentation after the separator. Statement lines require exactly four leading
-ASCII spaces; within and after a statement, ASCII spaces between tokens are
-optional whenever token boundaries remain unambiguous. Keywords are uppercase
-and case-sensitive. The program names in the opening and closing declaration
-must match exactly. A program name is an ASCII letter or underscore followed
-by zero or more ASCII letters, digits or underscores.
+indentation after the separator. Procedure statements require four spaces,
+nested blocks add four spaces at each level, and their terminators align with
+the opening statement. `OTHERWISE;`, `END IF;` and `END PERFORM;` are
+exact spellings. Empty blocks are allowed. Within tokenized lines, ASCII spaces
+between tokens are optional whenever token boundaries remain unambiguous.
+Keywords and program names are case-sensitive; the two program names must
+match. Identifiers start with an ASCII letter or underscore, followed by
+ASCII letters, digits or underscores.
 
-All statements and declarations end in a semicolon. No statement may follow
-the compulsory final exit statement.
+All statements and block markers require semicolons. EXIT is valid only as
+the final top-level procedure statement; it is forbidden in nested blocks.
 
 ## 3. Values and variables
 
@@ -57,6 +65,7 @@ the compulsory final exit statement.
 | --- | --- |
 | INTEGER | Signed 64-bit integer |
 | STRING | UTF-8 text |
+| BOOLEAN | YES, NO, PERHAPS |
 
 An unsigned integer literal consists of one or more ASCII digits and must
 fit in a signed 64-bit integer. Negative values are expressed with unary
@@ -69,21 +78,25 @@ Raw physical newlines in strings are not supported.
 
 Variables use `$` followed by an ASCII letter or underscore and then zero or
 more ASCII letters, digits or underscores. Variable names are ASCII
-case-insensitive. They must be declared with LET before use. Declarations are
-immutable in this initial subset: redeclaration and assignment are not
-supported. Initializer values must exactly match their declared type.
+case-insensitive. They must be declared with LET before use. Each block has a lexical scope. LET declares in the current scope; duplicate
+names in that scope are errors. An inner declaration may shadow an outer one.
+SET updates the nearest visible binding. Initializers and assignments must
+match the declared type exactly. Each selected branch and each loop iteration
+gets a fresh scope; all variables declared there disappear on leaving it.
 
 ## 4. Expressions
 
-An expression is an integer literal, string literal, variable, unary minus,
+An expression is an integer literal, string literal, Boolean literal, variable, unary minus,
 parenthesized expression or binary operation.
 
 | Precedence (high to low) | Operators | Operand types |
 | --- | --- | --- |
-| 4 | Unary `-` | INTEGER |
-| 3 | `×`, `÷`, `%` | INTEGER, INTEGER |
-| 2 | `+`, `-` | INTEGER, INTEGER |
-| 1 | `.` | Any supported pair |
+| 5 | Unary `-` | INTEGER |
+| 4 | `×`, `÷`, `%` | INTEGER, INTEGER |
+| 3 | `+`, `-` | INTEGER, INTEGER |
+| 2 | `.` | Any supported pair |
+| 1 | `==`, `!=`, `IS EQUAL TO`, `IS NOT EQUAL TO` | Same type |
+| 1 | `<`, `<=`, `>`, `>=` | INTEGER, INTEGER |
 
 Binary operators of equal precedence associate left to right. Unary minus
 associates to the right. Parentheses override precedence.
@@ -91,8 +104,9 @@ associates to the right. Parentheses override precedence.
 Integer arithmetic is checked; overflow, division by zero and remainder by
 zero produce runtime errors. Division truncates toward zero. Remainder
 follows the dividend's sign. Concatenation creates a STRING by converting
-both operands to their ordinary decimal or string representation. No other
-implicit type conversion takes place.
+both operands to their ordinary decimal or string representation. Boolean values print as YES, NO or PERHAPS. Equality compares same-type
+values and returns YES or NO (even PERHAPS equals itself). Ordered comparisons
+are integer-only. No other implicit type conversion takes place.
 
 ASCII asterisk and slash are not currently legal operators. Their future
 roles are reserved conceptually, not implemented.
@@ -102,6 +116,16 @@ roles are reserved conceptually, not implemented.
 Execution begins with an empty variable environment. LET evaluates and stores
 a typed value; DISPLAY evaluates a value and appends its printable
 representation followed by LF to the output buffer.
+
+IF evaluates its condition exactly once. YES selects the first block; NO
+selects OTHERWISE, if present. PERHAPS and non-Boolean conditions fail at
+runtime. PERFORM requires a previously declared INTEGER counter; FROM and BY
+evaluate once, before the counter is assigned. BY must be nonzero. UNTIL is
+evaluated before every iteration, including the first; YES ends the loop and
+NO runs the body. After each iteration, the interpreter adds the saved step
+to the counter's current value using checked arithmetic. The final counter
+remains visible. Negative steps are allowed. There is no implicit iteration
+limit.
 
 EXIT PROGRAM WITH evaluates an INTEGER exit status between 0 and 255,
 inclusive, and completes execution. The CLI writes buffered output on
@@ -124,6 +148,5 @@ arguments return 2. File-reading or output errors return 1.
 
 ## 7. Out of scope
 
-Loops, conditionals, Boolean values, assignment, arrays, functions, modules,
-comments, pointers, static semantic analysis and native code generation are
-not part of revision 0.1.0.
+Arrays, functions, modules, comments, pointers, static semantic analysis and
+native code generation are not part of revision 0.2.0.

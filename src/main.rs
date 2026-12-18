@@ -1,3 +1,5 @@
+//! The command-line adapter handles filesystem I/O and exit codes. The interpreter stays independent of the process and terminal.
+
 use std::env;
 use std::fs;
 use std::io::{self, Write};

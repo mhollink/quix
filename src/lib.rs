@@ -1,11 +1,13 @@
 //! The Quix language implementation. The CLI is intentionally kept separate.
 mod ast;
+mod environment;
 mod error;
 mod interpreter;
 mod lexer;
 mod parser;
 mod source;
 mod token;
+mod value;
 
 pub use error::{Error, Location, Phase};
 pub use interpreter::Execution;

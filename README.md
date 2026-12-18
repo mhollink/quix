@@ -78,7 +78,7 @@ interest in either. You probably should learn how to type `×` and `÷`.
 - Every physical line must start with exactly six decimal digits.
 - Line numbers must increase, but do not need to be consecutive.
 - No line may be longer than 72 Unicode characters, including the line number.
-- Use four indentation spaces for executable statements, in addition to the
+- Use four indentation spaces per nesting level for executable statements, in addition to the
   compulsory space following the line number.
 - Every statement ends in a semicolon. Indentation remains compulsory anyway.
 - Use `×` and `÷` for arithmetic, never `*` and `/`.
@@ -129,31 +129,46 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.1.0 starter
+## Current status: v0.2.0
 
-The initial milestone implements a dependency-free, tree-walking interpreter.
-It supports integer and string values, immutable typed variable declarations,
-arithmetic, parentheses, string concatenation, display statements and explicit
-program exit.
+Quix now supports mutable typed variables, three-valued Booleans, nested
+conditionals and COBOL-style loops. The original programs still work.
 
-It is not a complete language yet. In particular, conditional branches, loops,
-functions, mutation, files, pointers, pattern matching and forward declarations
-are intentionally absent from the current grammar.
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. Indecision;
+000030 PROCEDURE DIVISION;
+000040     LET $decision : BOOLEAN = PERHAPS;
+000050     IF $decision IS EQUAL TO PERHAPS THEN;
+000060         DISPLAY "A committee will be appointed.";
+000070     OTHERWISE;
+000080         DISPLAY "A decision was made.";
+000090     END IF;
+000100     EXIT PROGRAM WITH 0;
+000110 END PROGRAM Indecision;
+```
 
-See [SPEC.md](SPEC.md) for precise language behavior rather than guessing what
-the interpreter will accept.
+All branches require both increased indentation and an explicit end marker.
+Every line still requires its six-digit number. `PERHAPS` is a genuine
+Boolean value but cannot itself choose a branch. Compare it explicitly.
+
+Run [FizzBuzz](examples/fizzbuzz.qx) with
+`cargo run -- run examples/fizzbuzz.qx`.
+
+See [SPEC.md](SPEC.md) for precise behavior.
 
 ### Future sources of suffering
 
-- [ ] COBOL-style `DECLARATION DIVISION` and verbose loop syntax.
-- [ ] F#-style pattern matching, terminated by semicolons and `END MATCH`.
-- [ ] Forward function declarations and separate header files.
-- [ ] A third Boolean value: `PERHAPS`.
+- [x] COBOL-style verbose loop syntax.
+- [x] A third Boolean value: `PERHAPS`.
+- [ ] Declaration division and forward function declarations.
 - [ ] Zero-based arrays, one-based string indexing.
+- [ ] F#-style pattern matching with `END MATCH`.
+- [ ] Separate header files and modules.
 - [ ] Reserve `*` for pointers and `/` for comments.
 - [ ] Unused variables become compilation errors only on Fridays.
 
-These are deliberately ridiculous design proposals, not implemented promises.
+These are deliberately ridiculous design proposals where not yet implemented.
 
 ## Development
 
@@ -169,6 +184,8 @@ src/
   ast.rs           Abstract syntax tree
   parser.rs        Source structure and expression parsing
   interpreter.rs   Expression and statement evaluation
+  environment.rs   Lexical scope frames and typed bindings
+  value.rs         Runtime values and type rules
   error.rs         Structured diagnostic errors
 tests/             Language and CLI regression tests
 examples/          Example Quix programs

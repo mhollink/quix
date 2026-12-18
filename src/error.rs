@@ -1,3 +1,5 @@
+//! Structured diagnostics keep the error phase and line separate from prose, so tests and callers need not parse error messages.
+
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
