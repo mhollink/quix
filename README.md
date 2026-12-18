@@ -129,7 +129,7 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.2.0
+## Current status: v0.3.0
 
 Quix now supports mutable typed variables, three-valued Booleans, nested
 conditionals and COBOL-style loops. The original programs still work.
@@ -155,13 +155,38 @@ Boolean value but cannot itself choose a branch. Compare it explicitly.
 Run [FizzBuzz](examples/fizzbuzz.qx) with
 `cargo run -- run examples/fizzbuzz.qx`.
 
+### Recursion, with paperwork
+
+Quix insists that every function be declared before it can be defined:
+
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. Factorial;
+000030 DECLARATION DIVISION;
+000040   DECLARE FUNCTION factorial(INTEGER) RETURNS INTEGER;
+000050 PROCEDURE DIVISION;
+000060     DISPLAY factorial(5);
+000070     EXIT PROGRAM WITH 0;
+000080 FUNCTION factorial($n : INTEGER) RETURNS INTEGER;
+000090     IF $n IS EQUAL TO 0 THEN;
+000100         RETURN 1;
+000110     OTHERWISE;
+000120         RETURN $n × factorial($n - 1);
+000130     END IF;
+000140 END FUNCTION factorial;
+000150 END PROGRAM Factorial;
+```
+
+Declaration division uses **two** indentation spaces, naturally.
+Run `cargo run -- run examples/factorial.qx` for the recursive factorial example.
+
 See [SPEC.md](SPEC.md) for precise behavior.
 
 ### Future sources of suffering
 
 - [x] COBOL-style verbose loop syntax.
 - [x] A third Boolean value: `PERHAPS`.
-- [ ] Declaration division and forward function declarations.
+- [x] Declaration division and forward function declarations.
 - [ ] Zero-based arrays, one-based string indexing.
 - [ ] F#-style pattern matching with `END MATCH`.
 - [ ] Separate header files and modules.

@@ -2,7 +2,8 @@
 //! expressions. Splitting the two is useful because line layout is part of
 //! Quix syntax, whereas expression precedence is independent of indentation.
 
-use crate::ast::{Expr, LocatedStatement, Operator, Program, Statement, Truth, Type};
+use crate::ast::{Expr, Function, LocatedStatement, Operator, Parameter, Program, Signature, Statement, Truth, Type};
+use std::collections::{BTreeMap, HashSet};
 use crate::error::{Error, Location, Phase};
 use crate::lexer;
 use crate::source::{self, SourceLine};
@@ -19,8 +20,19 @@ pub(crate) fn parse(text: &str) -> Result<Program, Error> {
         .filter(|name| valid_program_name(name))
         .ok_or_else(|| Error::new(Phase::Parser, id.location, "expected PROGRAM-ID. Name;"))?;
 
+    let mut declarations = BTreeMap::new();
+    if parser.peek().is_some_and(|line| line.body == "DECLARATION DIVISION;") {
+        parser.next()?;
+        declarations = parser.declarations()?;
+    }
     parser.exact("PROCEDURE DIVISION;")?;
-    let statements = parser.block(1)?;
+    let statements = parser.block(1, Context::Procedure)?;
+    let mut functions = BTreeMap::new();
+    while parser.peek().is_some_and(|line| line.body.starts_with("FUNCTION ")) {
+        let (function_name, function, location) = parser.function()?;
+        validate_definition(&declarations, &mut functions, function_name, function, location)?;
+    }
+    validate_declarations(&declarations, &functions)?;
     let end = parser.exact(&format!("END PROGRAM {name};"))?;
     if !matches!(statements.last().map(|line| &line.statement), Some(Statement::Exit(_))) {
         return Err(Error::new(Phase::Parser, end, "mandatory EXIT PROGRAM WITH expression; is missing"));
@@ -28,7 +40,45 @@ pub(crate) fn parse(text: &str) -> Result<Program, Error> {
     if let Some(extra) = parser.peek() {
         return Err(Error::new(Phase::Parser, extra.location, "unexpected content after END PROGRAM"));
     }
-    Ok(Program { statements })
+    Ok(Program { statements, functions })
+}
+
+/// BTreeMap gives deterministic missing-definition diagnostics and makes
+/// signatures independent of source ordering.
+type Declarations = BTreeMap<String, (Signature, Location)>;
+
+fn validate_definition(
+    declarations: &Declarations,
+    functions: &mut BTreeMap<String, Function>,
+    name: String,
+    function: Function,
+    location: Location,
+) -> Result<(), Error> {
+    let (signature, _) = declarations.get(&name)
+        .ok_or_else(|| Error::new(Phase::Parser, location, format!("function {name} has no forward declaration")))?;
+    if signature != &function.signature() {
+        return Err(Error::new(Phase::Parser, location, format!("signature mismatch for {name}")));
+    }
+    if functions.contains_key(&name) {
+        return Err(Error::new(Phase::Parser, location, format!("duplicate definition of {name}")));
+    }
+    functions.insert(name, function);
+    Ok(())
+}
+
+fn validate_declarations(declarations: &Declarations, functions: &BTreeMap<String, Function>) -> Result<(), Error> {
+    for (name, (_, location)) in declarations {
+        if !functions.contains_key(name) {
+            return Err(Error::new(Phase::Parser, *location, format!("function {name} has no definition")));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Context {
+    Procedure,
+    Function,
 }
 
 fn valid_program_name(name: &str) -> bool {
@@ -69,10 +119,61 @@ impl<'a> ProgramParser<'a> {
         }
     }
 
+    /// Declaration lines use two spaces rather than procedure indentation.
+    /// This arbitrary inconsistency belongs here, not in the interpreter.
+    fn declarations(&mut self) -> Result<Declarations, Error> {
+        let mut result = BTreeMap::new();
+        while let Some(line) = self.peek() {
+            if indentation(line.body) == 0 {
+                break;
+            }
+            self.next()?;
+            if indentation(line.body) != 2 {
+                return Err(Error::new(Phase::Layout, line.location, "declarations require exactly two indentation spaces"));
+            }
+            let mut parser = StatementParser::new(lexer::lex(&line.body[2..], line.location)?, line.location);
+            parser.word("DECLARE")?;
+            parser.word("FUNCTION")?;
+            let name = parser.identifier()?;
+            parser.expect(Token::OpenParen)?;
+            let parameters = parser.list(Token::CloseParen, |parser| parser.kind())?;
+            parser.word("RETURNS")?;
+            let result_type = parser.kind()?;
+            parser.finish()?;
+            if result.insert(name.clone(), (Signature { parameters, result: result_type }, line.location)).is_some() {
+                return Err(Error::new(Phase::Parser, line.location, format!("duplicate declaration of {name}")));
+            }
+        }
+        Ok(result)
+    }
+
+    fn function(&mut self) -> Result<(String, Function, Location), Error> {
+        let line = self.next()?;
+        let mut parser = StatementParser::new(lexer::lex(line.body, line.location)?, line.location);
+        parser.word("FUNCTION")?;
+        let name = parser.identifier()?;
+        parser.expect(Token::OpenParen)?;
+        let parameters = parser.list(Token::CloseParen, |parser| {
+            let name = parser.variable()?;
+            parser.expect(Token::Colon)?;
+            Ok(Parameter { name, kind: parser.kind()? })
+        })?;
+        let mut names = HashSet::new();
+        if parameters.iter().any(|p| !names.insert(&p.name)) {
+            return Err(parser.error("duplicate parameter name"));
+        }
+        parser.word("RETURNS")?;
+        let result = parser.kind()?;
+        parser.finish()?;
+        let body = self.block(1, Context::Function)?;
+        self.exact(&format!("END FUNCTION {name};"))?;
+        Ok((name, Function { parameters, result, body }, line.location))
+    }
+
     /// A block consumes lines at one indentation level. Dedentation returns
     /// control to its parent, which must then consume the correct END marker.
     /// This deliberately requires both significant indentation and delimiters.
-    fn block(&mut self, depth: usize) -> Result<Vec<LocatedStatement>, Error> {
+    fn block(&mut self, depth: usize, context: Context) -> Result<Vec<LocatedStatement>, Error> {
         let mut result = Vec::new();
         let mut exited = false;
         while let Some(line) = self.peek() {
@@ -92,11 +193,11 @@ impl<'a> ProgramParser<'a> {
                 let condition = parser.expression(0)?;
                 parser.word("THEN")?;
                 parser.finish()?;
-                let then_body = self.block(depth + 1)?;
+                let then_body = self.block(depth + 1, context)?;
                 let otherwise = format!("{}OTHERWISE;", " ".repeat(spaces));
                 let else_body = if self.peek().is_some_and(|next| next.body == otherwise) {
                     self.next()?;
-                    self.block(depth + 1)?
+                    self.block(depth + 1, context)?
                 } else {
                     Vec::new()
                 };
@@ -112,15 +213,18 @@ impl<'a> ProgramParser<'a> {
                 parser.word("UNTIL")?;
                 let until = parser.expression(0)?;
                 parser.finish()?;
-                let body = self.block(depth + 1)?;
+                let body = self.block(depth + 1, context)?;
                 self.exact(&format!("{}END PERFORM;", " ".repeat(spaces)))?;
                 Statement::Perform { variable, start, step, until, body }
             } else {
                 parser.statement()?
             };
             exited = matches!(&statement, Statement::Exit(_));
-            if exited && depth != 1 {
+            if exited && (depth != 1 || context != Context::Procedure) {
                 return Err(Error::new(Phase::Parser, line.location, "EXIT PROGRAM is only valid at procedure level"));
+            }
+            if matches!(&statement, Statement::Return(_)) && context != Context::Function {
+                return Err(Error::new(Phase::Parser, line.location, "RETURN is only valid inside a function"));
             }
             result.push(LocatedStatement { location: line.location, statement });
         }
@@ -180,6 +284,33 @@ impl StatementParser {
         self.expect(Token::Word(expected.to_owned()))
     }
 
+    fn identifier(&mut self) -> Result<String, Error> {
+        match self.advance() {
+            Some(Token::Word(name)) if valid_program_name(&name) && !matches!(name.as_str(), "YES" | "NO" | "PERHAPS") => Ok(name),
+            _ => Err(self.error("expected a case-sensitive identifier")),
+        }
+    }
+
+    /// Parse comma-separated items with a shared closing delimiter. The
+    /// closure specifies the element grammar (types, parameters or arguments).
+    fn list<T>(
+        &mut self,
+        end: Token,
+        mut parse_item: impl FnMut(&mut Self) -> Result<T, Error>,
+    ) -> Result<Vec<T>, Error> {
+        let mut items = Vec::new();
+        if self.take(&end) {
+            return Ok(items);
+        }
+        loop {
+            items.push(parse_item(self)?);
+            if self.take(&end) {
+                return Ok(items);
+            }
+            self.expect(Token::Comma)?;
+        }
+    }
+
     fn variable(&mut self) -> Result<String, Error> {
         match self.advance() {
             Some(Token::Variable(name)) => Ok(name),
@@ -219,6 +350,7 @@ impl StatementParser {
                 Statement::Set { name, value: self.expression(0)? }
             }
             Some(Token::Word(word)) if word == "DISPLAY" => Statement::Display(self.expression(0)?),
+            Some(Token::Word(word)) if word == "RETURN" => Statement::Return(self.expression(0)?),
             Some(Token::Word(word)) if word == "EXIT" => {
                 self.word("PROGRAM")?;
                 self.word("WITH")?;
@@ -241,6 +373,11 @@ impl StatementParser {
             Some(Token::Word(word)) if word == "YES" => Expr::Boolean(Truth::Yes),
             Some(Token::Word(word)) if word == "NO" => Expr::Boolean(Truth::No),
             Some(Token::Word(word)) if word == "PERHAPS" => Expr::Boolean(Truth::Perhaps),
+            Some(Token::Word(name)) if valid_program_name(&name) => {
+                self.expect(Token::OpenParen)?;
+                let arguments = self.list(Token::CloseParen, |parser| parser.expression(0))?;
+                Expr::Call { name, arguments }
+            }
             Some(Token::Minus) => Expr::Negate(Box::new(self.expression(5)?)),
             Some(Token::OpenParen) => {
                 let expr = self.expression(0)?;

@@ -3,6 +3,7 @@
 //! interpreter never has to know about line numbers, semicolons or spelling.
 
 use crate::error::Location;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Type {
@@ -41,6 +42,7 @@ pub(crate) enum Expr {
     String(String),
     Boolean(Truth),
     Variable(String),
+    Call { name: String, arguments: Vec<Expr> },
     // Box gives recursive expressions a finite size. Without this indirection,
     // Rust could not determine how much memory an Expr occupies.
     Negate(Box<Expr>),
@@ -57,6 +59,7 @@ pub(crate) enum Statement {
     Set { name: String, value: Expr },
     Display(Expr),
     Exit(Expr),
+    Return(Expr),
     If {
         condition: Expr,
         then_body: Vec<LocatedStatement>,
@@ -82,4 +85,35 @@ pub(crate) struct LocatedStatement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Program {
     pub statements: Vec<LocatedStatement>,
+    pub functions: BTreeMap<String, Function>,
+}
+
+/// Declarations describe types only. Definition parameters supply local names.
+/// Comparing signatures lets the parser enforce C++-style bureaucracy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Signature {
+    pub parameters: Vec<Type>,
+    pub result: Type,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Parameter {
+    pub name: String,
+    pub kind: Type,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Function {
+    pub parameters: Vec<Parameter>,
+    pub result: Type,
+    pub body: Vec<LocatedStatement>,
+}
+
+impl Function {
+    pub(crate) fn signature(&self) -> Signature {
+        Signature {
+            parameters: self.parameters.iter().map(|p| p.kind).collect(),
+            result: self.result,
+        }
+    }
 }

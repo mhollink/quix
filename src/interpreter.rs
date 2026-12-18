@@ -1,8 +1,9 @@
 //! A tree-walking interpreter executes AST nodes directly. Only the CLI deals
 //! with terminal I/O; output is collected here so a program is easy to test.
 
-use crate::ast::{Expr, LocatedStatement, Operator, Program, Statement, Truth};
-use crate::environment::{runtime, Environment};
+use crate::ast::{Expr, Function, LocatedStatement, Operator, Program, Statement, Truth};
+use crate::environment::{require_type, runtime, Environment};
+use std::collections::BTreeMap;
 use crate::error::{Error, Location};
 use crate::value::Value;
 
@@ -13,24 +14,38 @@ pub struct Execution {
 }
 
 pub(crate) fn execute(program: &Program) -> Result<Execution, Error> {
-    let mut interpreter = Interpreter { environment: Environment::new(), output: String::new() };
-    let exit_code = interpreter.block(&program.statements)?.ok_or_else(|| {
-        runtime(program.statements.last().map(|line| line.location).unwrap_or(Location {
+    let mut interpreter = Interpreter {
+        environment: Environment::new(),
+        output: String::new(),
+        functions: &program.functions,
+        call_depth: 0,
+    };
+    let exit_code = match interpreter.block(&program.statements)? {
+        Flow::Exit(code) => code,
+        _ => return Err(runtime(program.statements.last().map(|line| line.location).unwrap_or(Location {
             physical_line: 1, line_number: None,
-        }), "program terminated without EXIT PROGRAM")
-    })?;
+        }), "program terminated without EXIT PROGRAM")),
+    };
     Ok(Execution { output: interpreter.output, exit_code })
 }
 
-struct Interpreter {
-    environment: Environment,
-    output: String,
+/// A statement block can fall through, return a function value or exit the
+/// program. An enum captures these distinct paths; Result still handles errors.
+enum Flow {
+    Continue,
+    Exit(u8),
+    Return(Value, Location),
 }
 
-impl Interpreter {
-    /// Option represents normal fallthrough versus an explicit exit. Result
-    /// represents success versus a language error; the two concerns differ.
-    fn block(&mut self, statements: &[LocatedStatement]) -> Result<Option<u8>, Error> {
+struct Interpreter<'a> {
+    environment: Environment,
+    output: String,
+    functions: &'a BTreeMap<String, Function>,
+    call_depth: usize,
+}
+
+impl Interpreter<'_> {
+    fn block(&mut self, statements: &[LocatedStatement]) -> Result<Flow, Error> {
         for line in statements {
             let location = line.location;
             match &line.statement {
@@ -49,12 +64,14 @@ impl Interpreter {
                 }
                 Statement::Exit(expr) => {
                     let code = self.evaluate(expr, location)?.integer(location)?;
-                    return Ok(Some(u8::try_from(code).map_err(|_| runtime(location, "exit code must be between 0 and 255"))?));
+                    return Ok(Flow::Exit(u8::try_from(code).map_err(|_| runtime(location, "exit code must be between 0 and 255"))?));
                 }
+                Statement::Return(expr) => return Ok(Flow::Return(self.evaluate(expr, location)?, location)),
                 Statement::If { condition, then_body, else_body } => {
                     let body = if self.evaluate(condition, location)?.condition(location)? { then_body } else { else_body };
-                    if let Some(code) = self.scoped(body)? {
-                        return Ok(Some(code));
+                    match self.scoped(body)? {
+                        Flow::Continue => {},
+                        flow => return Ok(flow),
                     }
                 }
                 Statement::Perform { variable, start, step, until, body } => {
@@ -67,8 +84,9 @@ impl Interpreter {
                     // Test the condition before the body, even on the first
                     // iteration; evaluate the step expression only once.
                     while !self.evaluate(until, location)?.condition(location)? {
-                        if let Some(code) = self.scoped(body)? {
-                            return Ok(Some(code));
+                        match self.scoped(body)? {
+                            Flow::Continue => {},
+                            flow => return Ok(flow),
                         }
                         let current = self.environment.get(variable, location)?.integer(location)?;
                         let next = current.checked_add(step).ok_or_else(|| runtime(location, "loop counter overflow"))?;
@@ -77,10 +95,10 @@ impl Interpreter {
                 }
             }
         }
-        Ok(None)
+        Ok(Flow::Continue)
     }
 
-    fn scoped(&mut self, statements: &[LocatedStatement]) -> Result<Option<u8>, Error> {
+    fn scoped(&mut self, statements: &[LocatedStatement]) -> Result<Flow, Error> {
         self.environment.push();
         let result = self.block(statements);
         // Do not use ? before pop: that would leak this scope on an error.
@@ -88,12 +106,53 @@ impl Interpreter {
         result
     }
 
-    fn evaluate(&self, expr: &Expr, location: Location) -> Result<Value, Error> {
+    fn call(&mut self, name: &str, values: Vec<Value>, location: Location) -> Result<Value, Error> {
+        // This reference is to the immutable AST, not the mutable interpreter.
+        let functions = self.functions;
+        let function = functions.get(name).ok_or_else(|| runtime(location, format!("undefined function {name}")))?;
+        if values.len() != function.parameters.len() {
+            return Err(runtime(location, format!("wrong number of arguments for {name}")));
+        }
+        // Limit recursion explicitly rather than risking a Rust stack overflow.
+        if self.call_depth >= 64 {
+            return Err(runtime(location, "maximum function call depth (64) exceeded"));
+        }
+        let mut frame = Environment::new();
+        for (parameter, value) in function.parameters.iter().zip(values) {
+            frame.declare(&parameter.name, &parameter.kind, value, location)?;
+        }
+        let previous = std::mem::replace(&mut self.environment, frame);
+        self.call_depth += 1;
+        let flow = self.block(&function.body);
+        self.call_depth -= 1;
+        self.environment = previous;
+        // Restore the caller before propagating a failure or checking the
+        // return value. Each call, including recursion, is isolated.
+        match flow? {
+            Flow::Return(value, return_location) => {
+                require_type(&function.result, &value, return_location)?;
+                Ok(value)
+            }
+            Flow::Continue => Err(runtime(location, format!("function {name} did not RETURN"))),
+            Flow::Exit(_) => Err(runtime(location, "function cannot EXIT PROGRAM")),
+        }
+    }
+
+    fn evaluate(&mut self, expr: &Expr, location: Location) -> Result<Value, Error> {
         match expr {
             Expr::Integer(value) => Ok(Value::Integer(*value)),
             Expr::String(value) => Ok(Value::String(value.clone())),
             Expr::Boolean(value) => Ok(Value::Boolean(*value)),
             Expr::Variable(name) => self.environment.get(name, location),
+            Expr::Call { name, arguments } => {
+                let mut values = Vec::new();
+                // Evaluate arguments in the caller, left to right, before
+                // replacing the current environment with a new call frame.
+                for argument in arguments {
+                    values.push(self.evaluate(argument, location)?);
+                }
+                self.call(name, values, location)
+            }
             Expr::Negate(expr) => self.evaluate(expr, location)?.integer(location)?
                 .checked_neg().map(Value::Integer).ok_or_else(|| runtime(location, "integer overflow")),
             Expr::Binary(left, operator, right) => {

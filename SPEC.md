@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.2.0
+**Revision:** 0.3.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -28,7 +28,20 @@ every feature under consideration for the language.
 Ignoring numbered spacers, a program contains, in order:
 
 ```ebnf
-program   = identification, program_id, procedure, block, exit, end ;
+program   = identification, program_id, [ declaration_division ],
+            procedure, block, exit, { function }, end ;
+declaration_division = "DECLARATION DIVISION;", { prototype } ;
+prototype = "DECLARE FUNCTION", identifier, "(", [ types ], ")",
+            "RETURNS", type, ";" ;
+types     = type, { ",", type } ;
+function  = "FUNCTION", identifier, "(", [ parameters ], ")",
+            "RETURNS", type, ";", function_block,
+            "END FUNCTION ", identifier, ";" ;
+parameters = parameter, { ",", parameter } ;
+parameter = variable, ":", type ;
+function_block = { declaration | assignment | display | if | perform |
+                   return } ;
+return = "RETURN", expression, ";" ;
 block     = { declaration | assignment | display | if | perform } ;
 identification = "IDENTIFICATION DIVISION;" ;
 program_id     = "PROGRAM-ID. ", identifier, ";" ;
@@ -57,7 +70,13 @@ match. Identifiers start with an ASCII letter or underscore, followed by
 ASCII letters, digits or underscores.
 
 All statements and block markers require semicolons. EXIT is valid only as
-the final top-level procedure statement; it is forbidden in nested blocks.
+the final top-level procedure statement; it is forbidden in nested blocks
+and functions. RETURN is valid only within a function, including its nested
+blocks. The DECLARATION DIVISION is optional, but each function definition
+requires an exact prior prototype. Its prototype lines use exactly two
+indentation spaces. Function headers and closing markers are unindented.
+Function bodies use the normal four-space block rule. All definitions appear
+after the procedure's EXIT and before END PROGRAM.
 
 ## 3. Values and variables
 
@@ -87,7 +106,9 @@ gets a fresh scope; all variables declared there disappear on leaving it.
 ## 4. Expressions
 
 An expression is an integer literal, string literal, Boolean literal, variable, unary minus,
-parenthesized expression or binary operation.
+parenthesized expression, function call or binary operation.
+A call is a case-sensitive identifier followed by a parenthesized,
+comma-separated argument list. An empty list is permitted.
 
 | Precedence (high to low) | Operators | Operand types |
 | --- | --- | --- |
@@ -137,6 +158,25 @@ The interpreter parses the entire source before execution. The public
 `check` function validates syntax and physical layout only; it does not
 evaluate statements or perform a separate semantic/type-check pass.
 
+### Functions and recursion
+
+Each declared function must have exactly one definition. The parser rejects
+duplicate declarations/definitions, mismatched names, parameter types,
+return type and duplicate parameter variables. Parameter names are not part
+of the prototype. Variables are ASCII case-insensitive; function names are
+case-sensitive. YES, NO and PERHAPS are reserved and cannot be function names.
+
+Arguments evaluate left to right in the caller, then bind by value in a
+fresh invocation scope. Functions cannot access caller or procedure
+variables. DISPLAY shares the program output buffer. RETURN can occur anywhere
+within the function's nested blocks and immediately exits the function.
+Falling through without RETURN, incorrect argument count/types, an undeclared
+call, a return type mismatch or more than 64 simultaneously active function
+calls results in a runtime error. Recursion and mutual recursion are allowed.
+
+`check` validates prototypes against definitions, but does not check calls,
+type compatibility of expressions or return paths.
+
 ## 6. Diagnostics
 
 Every source-related error has a phase (Layout, Lexer, Parser or Runtime),
@@ -148,5 +188,5 @@ arguments return 2. File-reading or output errors return 1.
 
 ## 7. Out of scope
 
-Arrays, functions, modules, comments, pointers, static semantic analysis and
-native code generation are not part of revision 0.2.0.
+Arrays, modules, comments, pointers, general static semantic analysis and
+native code generation are not part of revision 0.3.0.
