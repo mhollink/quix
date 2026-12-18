@@ -91,6 +91,7 @@ pub(crate) enum Statement {
         value: Expr,
     },
     Display(Expr),
+    Accept(String),
     Exit(Expr),
     Return(Expr),
     Throw(Expr),

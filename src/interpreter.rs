@@ -1,5 +1,5 @@
 //! A tree-walking interpreter executes AST nodes directly. Only the CLI deals
-//! with terminal I/O; output is collected here so a program is easy to test.
+//! with terminal handles; the core receives interchangeable input/output streams.
 
 use crate::ast::{
     CatchArm, CatchKind, ExceptionField, Expr, Function, LocatedStatement, MatchArm, Operator,
@@ -8,8 +8,10 @@ use crate::ast::{
 use crate::environment::Environment;
 use crate::error::{runtime, Error, Location, Phase};
 use crate::memory::{Pointer, Slot};
+use crate::streams::Streams;
 use crate::value::{require_type, Value};
 use std::collections::BTreeMap;
+use std::io::{BufRead, Write};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Execution {
@@ -17,34 +19,32 @@ pub struct Execution {
     pub exit_code: u8,
 }
 
-pub(crate) fn execute(program: &Program) -> Result<Execution, Error> {
+pub(crate) fn execute(
+    program: &Program,
+    input: &mut dyn BufRead,
+    output: &mut dyn Write,
+) -> Result<u8, Error> {
     let mut interpreter = Interpreter {
         environment: Environment::new(),
-        output: String::new(),
+        streams: Streams::new(input, output),
         functions: &program.functions,
         call_depth: 0,
         namespace: None,
     };
-    let exit_code = match interpreter.block(&program.statements)? {
-        Flow::Exit(code) => code,
-        _ => {
-            return Err(runtime(
-                program
-                    .statements
-                    .last()
-                    .map(|line| line.location)
-                    .unwrap_or(Location {
-                        physical_line: 1,
-                        line_number: None,
-                    }),
-                "program terminated without EXIT PROGRAM",
-            ))
-        }
-    };
-    Ok(Execution {
-        output: interpreter.output,
-        exit_code,
-    })
+    match interpreter.block(&program.statements)? {
+        Flow::Exit(code) => Ok(code),
+        _ => Err(runtime(
+            program
+                .statements
+                .last()
+                .map(|line| line.location)
+                .unwrap_or(Location {
+                    physical_line: 1,
+                    line_number: None,
+                }),
+            "program terminated without EXIT PROGRAM",
+        )),
+    }
 }
 
 /// A statement block can fall through, return a function value or exit the
@@ -57,7 +57,7 @@ enum Flow {
 
 struct Interpreter<'a> {
     environment: Environment,
-    output: String,
+    streams: Streams<'a>,
     functions: &'a BTreeMap<String, Function>,
     call_depth: usize,
     namespace: Option<String>,
@@ -92,8 +92,15 @@ impl Interpreter<'_> {
                 }
                 Statement::Display(expr) => {
                     let value = self.evaluate(expr, location)?;
-                    self.output.push_str(&value.to_string());
-                    self.output.push('\n');
+                    self.streams.display(&value, location)?;
+                }
+                Statement::Accept(name) => {
+                    // Lookup and validate the binding before consuming input.
+                    // Write only after successful parsing, preserving the old
+                    // value on an error and honoring existing alias semantics.
+                    let slot = self.environment.slot(name, location)?;
+                    let value = self.streams.accept(&slot.kind(), location)?;
+                    slot.write(value, location)?;
                 }
                 Statement::Exit(expr) => {
                     let code = self.evaluate(expr, location)?.integer(location)?;

@@ -130,12 +130,13 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.8.0
+## Current status: v0.9.0
 
 Quix supports mutable typed variables, three-valued Booleans, nested
 conditionals, COBOL-style loops, recursive functions, typed collections,
 pattern matching, separately declared modules, typed pointers, inconsistent
-parameter passing and exception handling. The original programs still work.
+parameter passing, exception handling and interactive input/output. The original
+programs still work.
 
 ```text
 000010 IDENTIFICATION DIVISION;
@@ -348,6 +349,51 @@ inconvenience, a return or error in FINALLY replaces the pending outcome.
 
 Run `cargo run -- run examples/exceptions.qx`.
 
+### Terminal I/O: request a value in writing
+
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. Greeting;
+000030 PROCEDURE DIVISION;
+000040     LET $name : STRING = "";
+000050     DISPLAY "What is your name?";
+000060     ACCEPT INPUT INTO $name;
+000070     DISPLAY "Hello, " . $name . "!";
+000080     EXIT PROGRAM WITH 0;
+000090 END PROGRAM Greeting;
+```
+
+The variable must already exist and have a supported type. Quix will not
+guess what you meant by the input.
+
+| Destination | Accepted input |
+| --- | --- |
+| STRING | Any UTF-8 line, including an empty line |
+| INTEGER | A signed 64-bit decimal integer; no surrounding spaces |
+| BOOLEAN | Exactly YES, NO or PERHAPS |
+| ARRAY, POINTER, EXCEPTION | Not accepted |
+
+DISPLAY writes and flushes its output immediately. ACCEPT reads one line
+from standard input, including redirected or piped input. Wrong input or
+end of input raises a catchable RUNTIME error instead of silently retrying
+or changing the existing value.
+
+```sh
+cargo run -- run examples/input.qx
+printf 'Marcel\n' | cargo run -- run examples/input.qx
+```
+
+For an interactive form that combines all three supported types, pattern
+matching and exception handling, try:
+
+```sh
+cargo run -- run examples/permit.qx
+```
+
+The CLI keeps output already displayed if the program later fails.
+Library callers can provide independent readers and writers for tests,
+scripts and embedding without using a real terminal.
+
 See [SPEC.md](SPEC.md) for precise behavior and [ARCHITECTURE.md](ARCHITECTURE.md)
 for a walkthrough of the Rust internals.
 
@@ -363,6 +409,7 @@ for a walkthrough of the Rust internals.
 - [x] Typed pointers using the reserved `*` character.
 - [x] Deliberately inconsistent parameter passing.
 - [x] Exception handling and additional paperwork.
+- [x] Interactive terminal input and immediate output.
 - [ ] Unused variables become compilation errors only on Fridays.
 
 These are deliberately ridiculous design proposals where not yet implemented.
@@ -384,6 +431,7 @@ src/
   environment.rs   Lexical scope frames and typed bindings
   memory.rs        Shared slots and non-owning typed pointers
   value.rs         Runtime values and type rules
+  streams.rs       Typed input and flushed output using Rust I/O traits
   linker.rs        Header and module resolution
   error.rs         Structured diagnostic errors
 tests/             Language and CLI regression tests

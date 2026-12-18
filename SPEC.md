@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.8.0
+**Revision:** 0.9.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -45,10 +45,10 @@ function  = "FUNCTION", identifier, "(", [ parameters ], ")",
 parameters = parameter, { ",", parameter } ;
 parameter = variable, ":", parameter_type ;
 parameter_type = type, [ "BY", ( "VALUE" | "REFERENCE" | "REF" ) ] ;
-function_block = { declaration | assignment | display | if | perform | match |
+function_block = { declaration | assignment | display | accept | if | perform | match |
                    attempt | throw | return } ;
 return = "RETURN", expression, ";" ;
-block     = { declaration | assignment | display | if | perform | match |
+block     = { declaration | assignment | display | accept | if | perform | match |
               attempt | throw } ;
 identification = "IDENTIFICATION DIVISION;" ;
 program_id     = "PROGRAM-ID. ", identifier, ";" ;
@@ -58,6 +58,7 @@ assignment     = "SET", target, "TO", expression, ";" ;
 target         = place, [ "[", expression, "]" ] ;
 place          = variable | "*", expression | "(", place, ")" ;
 display        = "DISPLAY", expression, ";" ;
+accept         = "ACCEPT INPUT INTO", variable, ";" ;
 if             = "IF", expression, "THEN;", block,
                  [ "OTHERWISE;", block ], "END IF;" ;
 perform        = "PERFORM VARYING", variable, "FROM", expression,
@@ -66,7 +67,7 @@ perform        = "PERFORM VARYING", variable, "FROM", expression,
 match          = "MATCH", expression, { ",", expression }, "WITH;",
                  arm, { arm }, "END MATCH;" ;
 arm            = "|", pattern, { ",", pattern }, "=>",
-                 ( ";" , block | declaration | assignment | display | return | throw ) ;
+                 ( ";" , block | declaration | assignment | display | accept | return | throw ) ;
 attempt        = "ATTEMPT;", block, catch, { catch }, "FINALLY;", block,
                  "END ATTEMPT;" ;
 catch          = "CATCH", ( "RUNTIME" | "EXCEPTION" | "ANY" ), "INTO",
@@ -211,8 +212,8 @@ release are absent; all pointer errors are checked runtime errors.
 ## 5. Execution
 
 Execution begins with an empty variable environment. LET evaluates and stores
-a typed value; DISPLAY evaluates a value and appends its printable
-representation followed by LF to the output buffer.
+a typed value. DISPLAY and ACCEPT INPUT use the shared streams described
+below.
 
 IF evaluates its condition exactly once. YES selects the first block; NO
 selects OTHERWISE, if present. PERHAPS and non-Boolean conditions fail at
@@ -225,14 +226,67 @@ remains visible. Negative steps are allowed. There is no implicit iteration
 limit.
 
 EXIT PROGRAM WITH evaluates an INTEGER exit status between 0 and 255,
-inclusive, and completes execution. The CLI writes buffered output on
-successful interpretation and uses the specified status as its process exit
-code. If an interpreter error escapes all handlers, no buffered output is returned
-or printed. Handled exceptions do not undo previous output or assignments. Exit statuses other than zero are valid Quix program results.
+inclusive, and completes execution. The CLI uses the specified status as its
+process exit code. Output is written as execution progresses, even if an
+error subsequently escapes all handlers. Handled exceptions do not undo
+previous output, consumed input or assignments. Exit statuses other than
+zero are valid Quix program results.
 
-The interpreter parses the entire source before execution. The public
-`check` function validates syntax and physical layout only; it does not
-evaluate statements or perform a separate semantic/type-check pass.
+The interpreter parses and links the entire program before execution. The
+public `check` function validates syntax, physical layout and module signatures;
+it does not evaluate statements, consume input, or perform a separate
+semantic/type-check pass.
+
+### Input and output
+
+DISPLAY evaluates its expression once, writes its printable representation
+followed by LF to the shared output stream, and flushes the stream before the
+next statement. The CLI supplies standard output. There is no implicit
+prompt and no option to suppress the trailing newline.
+
+ACCEPT INPUT INTO $variable reads one logical line from the shared input
+stream, standard input in the CLI. The target must be an existing variable
+in scope, not an expression, literal, indexed element or dereference.
+A reference parameter is an existing variable: input assignment through it
+updates the same underlying slot as SET. Names follow the ordinary
+case-insensitive variable lookup rules.
+
+The target's declared type determines how the line is interpreted:
+
+| Destination type | Accepted input |
+| --- | --- |
+| STRING | Any valid UTF-8 text, including an empty line |
+| INTEGER | Optional ASCII + or - followed by ASCII decimal digits, within i64 range |
+| BOOLEAN | Exactly YES, NO or PERHAPS |
+| ARRAY, POINTER, EXCEPTION | Unsupported |
+
+One trailing LF is removed, with its immediately preceding CR if present.
+All other whitespace is retained. The final nonempty line of a stream
+may lack a newline. A blank line is a valid STRING input, not end of input.
+Input is data rather than source: no line numbers, semicolons, comments,
+72-character limit or source literal escaping are applied to it. Integer
+and Boolean input do not trim whitespace or perform implicit coercion.
+
+An undeclared or unsupported destination fails before any input is read.
+A conversion failure consumes that line, but the variable retains its old
+value. End of input, invalid UTF-8, read failures, conversion failures, and
+write or flush failures are Runtime errors at the ACCEPT or DISPLAY
+statement. They can be caught by CATCH RUNTIME or CATCH ANY. Input is not
+automatically retried, and consumed input or written output cannot be
+rolled back. A failed host read or write may have consumed or transmitted
+partial data before reporting the failure.
+
+All functions and linked modules use the same streams, including during
+exception handling and recursive calls. The CLI writes diagnostics to
+standard error and accepts piped or redirected input without extra syntax.
+
+The public library functions run and run_with_loader retain the previous
+buffered convenience interface: they use empty input and return an Execution
+containing output and exit code only on success. They never read the host
+terminal. The public run_with_io and run_with_loader_and_io functions accept
+caller-provided BufRead and Write streams and return the exit code on success.
+They leave stream contents available even on an execution error. Parsing
+and linking finish before either stream is used.
 
 ### Functions and recursion
 
@@ -268,7 +322,8 @@ Reference parameters own another handle to the caller's binding throughout
 the call. Mutating a reference changes the caller's storage; mutating an
 ordinary parameter changes only its local slot. Returning a pointer to a
 local or temporary produces a dangling pointer, while returning the address
-of a reference parameter may remain valid as long as a caller owns it. DISPLAY shares the program output buffer. RETURN can occur anywhere
+of a reference parameter may remain valid as long as a caller owns it. DISPLAY
+and ACCEPT share the program streams. RETURN can occur anywhere
 within the function's nested blocks and exits the function after any pending
 FINALLY blocks have run.
 Falling through without RETURN, incorrect argument count/types, an undeclared
@@ -294,7 +349,7 @@ of:
 Arms are tried in source order. The first successful match runs. Failed arms
 discard all partially collected bindings. Case-insensitively duplicate
 binding names within one arm (including nested array patterns) are syntax
-errors. An arm may contain one inline LET, SET, DISPLAY, THROW or function RETURN
+errors. An arm may contain one inline LET, SET, DISPLAY, ACCEPT, THROW or function RETURN
 statement, or put `=>;` at the end of the arm header and place a block one
 further indentation level below it. A selected arm creates a fresh lexical
 scope and can shadow outer names; assignments follow the normal scope rules.
@@ -351,8 +406,8 @@ that new outcome replaces the previous one. In particular, RETURN from
 FINALLY can suppress an exception. EXIT remains forbidden inside any
 of these blocks.
 
-Exception handling does not roll back earlier assignments or buffered
-output. Scopes are left normally on all control-flow paths, including
+Exception handling does not roll back earlier assignments, consumed input or
+written output. Scopes are left normally on all control-flow paths, including
 an exception; pointers to expired locals become dangling.
 
 ### Headers and modules
@@ -410,4 +465,4 @@ arguments return 2. File-reading or output errors return 1.
 
 Pointer arithmetic, manual heap allocation, nested module includes,
 imports across module namespaces, general static semantic analysis and native
-code generation are not part of revision 0.8.0.
+code generation are not part of revision 0.9.0.

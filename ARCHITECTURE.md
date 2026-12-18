@@ -21,7 +21,9 @@ and a tree-walking interpreter rather than generating native machine code.
                               /           \
                        environment.rs   value.rs
                                     |
-                                 Execution
+                                 streams.rs
+                                /          \
+                           BufRead         Write
 ```
 
 The program passes through a series of smaller transformations. Each component
@@ -164,10 +166,49 @@ unwinding machinery. The catch and cleanup scopes are popped on every
 path, just like ordinary blocks, so weak pointers to their locals expire
 normally. Handler selection is not repeated for errors in a catch or cleanup.
 
-Quix collects output in a String. The public Execution value contains that
-output and the program exit code. This keeps tests simple and deliberately
-means uncaught execution failures discard buffered output. Handled failures
-preserve earlier output and side effects.
+### Input and output: streams.rs
+
+Prior to v0.9, the interpreter collected output in a String and the CLI
+printed it only when execution finished. That does not work for interactive
+programs: a prompt must be visible while the interpreter is waiting for
+input.
+
+The Streams struct borrows a BufRead and a Write for the duration of a run.
+These are standard-library traits: an interface for reading buffered input
+and an interface for writing bytes. A reference to a trait object
+(&mut dyn BufRead or &mut dyn Write) permits different concrete implementations
+without making the interpreter generic over every possible device. Borrowing
+rather than owning the streams lets the caller inspect or reuse them
+after execution.
+
+DISPLAY uses formatted writing followed by flush. Flushing tells a buffered
+writer to make its data available immediately. ACCEPT reads one logical
+line and distinguishes zero bytes (end of input) from a newline-only
+record (an empty string). It removes only the line terminator. Typed
+conversion happens before assignment: failed conversion raises a structured
+Runtime error, but cannot overwrite the destination. The interpreter resolves
+the existing Slot first, so an unsupported or undeclared variable never
+consumes the next line, and an aliased parameter updates the same storage
+as SET.
+
+The CLI locks stdin and stdout once for the duration of the program.
+Functions share those streams even when the variable environment is swapped
+out. No terminal-specific calls are hidden in the language core. Host I/O
+errors are translated into the same Error structure used for arithmetic
+failures, so ATTEMPT can handle them and FINALLY still runs.
+
+The public run_with_io and run_with_loader_and_io functions return an exit
+code, writing incrementally to the caller's writer. The legacy run and
+run_with_loader convenience functions instead inject empty input and a byte
+vector and return the original Execution structure on success. This keeps
+old tests and API callers working; interactive tests use Cursor and Vec.
+
+An uncaught error no longer erases output already sent to the CLI.
+Likewise, exception handling cannot undo input that was consumed.
+The buffered convenience functions still discard their private output when
+returning an error. Syntax and linking happen before either stream is used.
+The CLI tests wait for a prompt before sending input, protecting against
+regressions where a buffered prompt and a blocked read deadlock the program.
 
 ### Testing and extending the language
 

@@ -799,6 +799,11 @@ impl StatementParser {
                 Statement::Set { target, value: self.expression(0)? }
             }
             Some(Token::Word(word)) if word == "DISPLAY" => Statement::Display(self.expression(0)?),
+            Some(Token::Word(word)) if word == "ACCEPT" => {
+                self.word("INPUT")?;
+                self.word("INTO")?;
+                Statement::Accept(self.variable()?)
+            }
             Some(Token::Word(word)) if word == "RETURN" => Statement::Return(self.expression(0)?),
             Some(Token::Word(word)) if word == "THROW" => {
                 self.word("EXCEPTION")?;
@@ -812,7 +817,7 @@ impl StatementParser {
             }
             _ => {
                 return Err(self.error(
-                    "expected LET, SET, DISPLAY, RETURN, THROW, ATTEMPT, IF, MATCH, PERFORM or EXIT PROGRAM",
+                    "expected LET, SET, DISPLAY, ACCEPT, RETURN, THROW, ATTEMPT, IF, MATCH, PERFORM or EXIT PROGRAM",
                 ))
             }
         };

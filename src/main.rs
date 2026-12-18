@@ -2,7 +2,7 @@
 
 use std::env;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -53,14 +53,14 @@ fn main() -> ExitCode {
         };
     }
 
-    match quix::run_with_loader(&source, loader) {
-        Ok(result) => {
-            if let Err(error) = io::stdout().lock().write_all(result.output.as_bytes()) {
-                eprintln!("Could not write output: {error}");
-                return ExitCode::FAILURE;
-            }
-            ExitCode::from(result.exit_code)
-        }
+    // Lock the host streams for the whole run, rather than opening them for
+    // every statement. The core flushes DISPLAY before ACCEPT can block.
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut input = stdin.lock();
+    let mut output = stdout.lock();
+    match quix::run_with_loader_and_io(&source, loader, &mut input, &mut output) {
+        Ok(code) => ExitCode::from(code),
         Err(error) => {
             eprintln!("{error}");
             ExitCode::FAILURE
