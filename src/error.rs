@@ -7,6 +7,7 @@ pub enum Phase {
     Layout,
     Lexer,
     Parser,
+    Link,
     Runtime,
 }
 
@@ -27,6 +28,8 @@ pub struct Error {
     pub phase: Phase,
     pub location: Location,
     pub message: String,
+    /// A linked source file, if the error originated outside the entry point.
+    pub source_file: Option<String>,
 }
 
 impl Error {
@@ -35,7 +38,16 @@ impl Error {
             phase,
             location,
             message: message.into(),
+            source_file: None,
         }
+    }
+
+    /// Keep a nested module's original location when errors cross call frames.
+    pub(crate) fn in_file(mut self, filename: impl Into<String>) -> Self {
+        if self.source_file.is_none() {
+            self.source_file = Some(filename.into());
+        }
+        self
     }
 }
 
@@ -48,6 +60,9 @@ impl fmt::Display for Error {
         )?;
         if let Some(number) = self.location.line_number {
             write!(f, " (Quix line 0x{number:X})")?;
+        }
+        if let Some(filename) = &self.source_file {
+            write!(f, " in {filename}")?;
         }
         write!(f, ": {}", self.message)
     }

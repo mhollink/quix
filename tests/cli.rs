@@ -32,3 +32,15 @@ fn invalid_cli_usage_returns_status_two() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Usage:"));
 }
+
+#[test]
+fn module_paths_are_relative_to_entry_point() {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/modules.qx");
+    let output = Command::new(env!("CARGO_BIN_EXE_quix"))
+        .current_dir(std::env::temp_dir())
+        .args(["run", file])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout.as_slice(), b"42\n");
+}

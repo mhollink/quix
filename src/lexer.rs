@@ -17,6 +17,7 @@ pub(crate) fn lex(input: &str, location: Location) -> Result<Vec<Token>, Error> 
             '÷' => Token::Divide,
             '%' => Token::Modulo,
             '.' => Token::Dot,
+            ':' if chars.next_if_eq(&':').is_some() => Token::Scope,
             ':' => Token::Colon,
             ',' => Token::Comma,
             '=' if chars.next_if_eq(&'>').is_some() => Token::Arrow,

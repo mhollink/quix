@@ -1,0 +1,145 @@
+# How Quix works (and why)
+
+Quix is intentionally inconvenient for its users. The implementation is not
+intended to be inconvenient for its maintainers. It uses standard-library Rust
+and a tree-walking interpreter rather than generating native machine code.
+
+## From text to output
+
+```text
+                  main.rs (CLI)
+                       |
+                 lib.rs (public API)
+                       |
+       source.rs -> lexer.rs -> parser.rs
+                                    |
+                                  AST
+                                    |
+                   loader -> linker.rs
+                                    |
+                             interpreter.rs
+                              /           \
+                       environment.rs   value.rs
+                                    |
+                                 Execution
+```
+
+The program passes through a series of smaller transformations. Each component
+has its own responsibility and can report a structured error. In particular,
+the CLI is not the interpreter: library callers can run in-memory source
+without opening a file or printing anything.
+
+### Physical source: source.rs
+
+A Quix line has a numbered prefix, a maximum width and a required separator.
+The source reader checks these rules before parsing the grammar. This means
+that a line longer than 72 Unicode scalar values fails even if the excess is
+inside a comment. A second step strips comments outside quoted strings.
+
+`SourceLine<'a>` borrows a slice of the input. The lifetime parameter tells
+Rust that the slices cannot outlive their source string. This avoids
+allocating a second string for every physical line. A Location tracks both
+the physical line index and the deliberately inconvenient numbered label.
+
+### Lexical analysis: lexer.rs and token.rs
+
+The lexer translates characters into tokens, e.g.:
+
+```text
+LET $total : INTEGER = 4 × 3;
+Word("LET"), Variable("TOTAL"), Colon, Word("INTEGER"),
+Equals, Integer(4), Multiply, Integer(3), Semicolon
+```
+
+It uses a peekable Unicode character iterator. Lookahead handles such
+two-character tokens as `==`, `=>` and `::`. Converting variable names to
+uppercase here avoids repeated normalization in all subsequent scopes.
+
+### Syntax: parser.rs and ast.rs
+
+The program parser enforces divisions, declarations and indentation. It
+delegates each line to a token parser. Recursive blocks correspond to the
+nested blocks of the resulting abstract syntax tree (AST). A block parser
+returns when it sees a dedent; its parent must still consume the correct
+closing marker.
+
+Expressions use precedence climbing: every operator has a binding strength,
+and the recursive parser only consumes operators at or above the current
+threshold. Raising the threshold for the right operand implements
+left-associative binary operators. Indexing is handled immediately after
+the primary expression because it binds tighter than arithmetic.
+
+Rust enums represent the allowed forms of expressions, statements, patterns
+and values. An exhaustive match is a compiler-checked reminder when adding
+another language feature. Recursive nodes such as Binary use Box: it
+allocates their children separately so an Expr itself has a known size.
+The AST owns literal strings and identifiers, unlike borrowed SourceLines,
+so the original input can be dropped after parsing.
+
+### Linking: linker.rs
+
+Includes are not executed. The linker resolves a validated module name to a
+header and module body, validates prototypes and definitions, then inserts
+functions under qualified names. The source loader is a closure supplied by
+the caller; it is deliberately not hidden filesystem access. A CLI loader
+uses the main file's directory, while a test loader can use literal strings.
+
+A BTreeMap is used for signatures and function definitions to keep ordering
+and missing-definition diagnostics deterministic. Variable frames use
+HashMap because they require quick lookup by name rather than sorted order.
+
+### Evaluation: interpreter.rs and value.rs
+
+An expression describes how to compute something. Value is what it computes.
+For example, the expression multiplication of 4 and 3 returns
+Value::Integer(12). Operations use checked arithmetic: ordinary integer
+operations in Rust can behave differently in debug and release builds when
+they overflow, and Quix should not inherit that inconsistency.
+
+A scope is a stack frame in Environment. Declaring a variable modifies the
+current frame; reading or assigning searches from the most nested frame
+outward. Entering a block pushes a frame and leaving it pops that frame, even
+on errors. This means a loop body can declare a new local on every iteration.
+
+Function calls temporarily replace the environment with an isolated invocation
+frame and bind typed arguments by value. They restore the caller's environment
+and namespace before propagating a result or error. This explicit separation
+makes recursion possible without sharing local state. A depth limit protects
+the Rust call stack.
+
+Values are cloned when read because Quix has value semantics. Copying an array
+does not create an alias to another variable. This is straightforward and
+predictable for a small interpreted language; a production implementation
+might employ reference counting or copy-on-write storage to reduce copying.
+
+Pattern matching stages candidate bindings in a temporary list. It introduces
+them into a fresh scope only after every pattern in the arm has matched.
+
+### Control flow and error handling
+
+The interpreter's Flow enum represents ordinary continuation, a function
+RETURN or a program EXIT. Result is a separate concern: Err represents a
+language error. The question mark operator propagates errors automatically,
+but scopes and calls deliberately capture the result and restore their frame
+before returning it. A question mark used too early would skip that cleanup.
+
+Quix collects output in a String. The public Execution value contains that
+output and the program exit code. This keeps tests simple and deliberately
+means runtime failures discard buffered output.
+
+### Testing and extending the language
+
+- `cargo test` runs syntax, runtime, regression and CLI tests.
+- `cargo run -- check examples/hello.qx` validates without interpreting.
+- `cargo run -- run examples/hello.qx` interprets a program.
+- `cargo fmt` applies standard Rust code formatting.
+- `cargo clippy --all-targets` provides additional linting.
+
+For a new syntax feature, start with a small numbered example and write tests
+for valid syntax, invalid syntax, normal execution, and runtime failures.
+Then extend the token/AST/parser/runtime components that actually need the
+change. Update SPEC.md to specify the behavior and README.md to demonstrate it.
+
+Quix uses a simple tree-walk rather than bytecode or an LLVM backend.
+That keeps the project useful for learning: every syntax rule is traceable
+from the source representation to the corresponding Rust evaluation logic.

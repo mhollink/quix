@@ -31,7 +31,7 @@ fn first_match_wins_and_pattern_bindings_are_scoped() {
 }
 
 #[test]
-fn matches_subject_once_and_supports_nested_match() {
+fn supports_negative_patterns_and_nested_match() {
     let source = program(&[
         "    MATCH -2, \"Q\" WITH;",
         "        | -2, $letter =>;",
@@ -74,4 +74,18 @@ fn functions_can_return_from_match_arms() {
         "END FUNCTION f;", "END PROGRAM Test;",
     ].iter().enumerate().map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10)).collect::<Vec<_>>().concat();
     assert_eq!(run(&source).unwrap().output, "zero\n");
+}
+
+#[test]
+fn match_subjects_are_evaluated_once_left_to_right() {
+    let source = [
+        "IDENTIFICATION DIVISION;", "PROGRAM-ID. Test;", "DECLARATION DIVISION;",
+        "  DECLARE FUNCTION f(INTEGER) RETURNS INTEGER;",
+        "PROCEDURE DIVISION;", "    MATCH f(1), f(2) WITH;",
+        "        | 0, _ => DISPLAY 0;", "        | _, 2 => DISPLAY 3;",
+        "    END MATCH;", "    EXIT PROGRAM WITH 0;",
+        "FUNCTION f($x : INTEGER) RETURNS INTEGER;",
+        "    DISPLAY $x;", "    RETURN $x;", "END FUNCTION f;", "END PROGRAM Test;",
+    ].iter().enumerate().map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10)).collect::<Vec<_>>().concat();
+    assert_eq!(run(&source).unwrap().output, "1\n2\n3\n");
 }

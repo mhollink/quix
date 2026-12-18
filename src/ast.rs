@@ -1,6 +1,6 @@
 //! The abstract syntax tree (AST) describes *what* a program means without
 //! deciding how to execute it. Keeping this separate from tokens means the
-//! interpreter never has to know about line numbers, semicolons or spelling.
+//! interpreter never has to parse line numbers, semicolons or spelling.
 
 use crate::error::Location;
 use std::collections::BTreeMap;
@@ -110,6 +110,15 @@ pub(crate) struct LocatedStatement {
 pub(crate) struct Program {
     pub statements: Vec<LocatedStatement>,
     pub functions: BTreeMap<String, Function>,
+    pub imports: Vec<Import>,
+}
+
+/// An include stores only a validated module name, never an arbitrary path.
+/// The linker resolves it through the caller-supplied source loader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Import {
+    pub name: String,
+    pub location: Location,
 }
 
 /// Declarations describe types only. Definition parameters supply local names.
@@ -131,6 +140,7 @@ pub(crate) struct Function {
     pub parameters: Vec<Parameter>,
     pub result: Type,
     pub body: Vec<LocatedStatement>,
+    pub module: Option<String>,
 }
 
 impl Function {

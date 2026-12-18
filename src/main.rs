@@ -4,6 +4,7 @@ use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::path::Path;
 
 const USAGE: &str = "Usage: quix <run|check> <program.qx>\n       quix --version";
 
@@ -30,8 +31,13 @@ fn main() -> ExitCode {
         }
     };
 
+    // Resolve includes relative to the entry point, not the current working
+    // directory. The core validates filenames before requesting any reads.
+    let directory = Path::new(&args[1]).parent().unwrap_or_else(|| Path::new("."));
+    let loader = |filename: &str| fs::read_to_string(directory.join(filename)).map_err(|error| error.to_string());
+
     if args[0] == "check" {
-        return match quix::check(&source) {
+        return match quix::check_with_loader(&source, loader) {
             Ok(()) => {
                 println!("No complaints. Suspicious.");
                 ExitCode::SUCCESS
@@ -43,7 +49,7 @@ fn main() -> ExitCode {
         };
     }
 
-    match quix::run(&source) {
+    match quix::run_with_loader(&source, loader) {
         Ok(result) => {
             if let Err(error) = io::stdout().lock().write_all(result.output.as_bytes()) {
                 eprintln!("Could not write output: {error}");

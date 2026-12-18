@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.5.0
+**Revision:** 0.6.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -15,7 +15,11 @@ every feature under consideration for the language.
   Unnumbered blank lines are not allowed.
 - For nonempty source text, the number is followed by one ASCII space.
   The four indentation spaces per nesting level come *after* that separator.
-- Tabs are forbidden anywhere, including inside strings.
+- Tabs are forbidden anywhere, including inside strings and comments.
+- `//` begins a comment outside a quoted string; the rest of the physical
+  line is ignored after validating line length, numbering and tabs. Spaces
+  immediately preceding a comment are ignored. A numbered comment-only line
+  behaves as a numbered spacer; slash characters inside strings are literal.
 - No physical line may exceed 72 Unicode scalar values, excluding its LF
   or CRLF terminator. This is a character count, not a UTF-8 byte limit or
   terminal display-width limit.
@@ -28,8 +32,9 @@ every feature under consideration for the language.
 Ignoring numbered spacers, a program contains, in order:
 
 ```ebnf
-program   = identification, program_id, [ declaration_division ],
+program   = identification, program_id, { include }, [ declaration_division ],
             procedure, block, exit, { function }, end ;
+include   = "INCLUDE", string, ";" ;
 declaration_division = "DECLARATION DIVISION;", { prototype } ;
 prototype = "DECLARE FUNCTION", identifier, "(", [ types ], ")",
             "RETURNS", type, ";" ;
@@ -128,8 +133,8 @@ Indexed string assignment is forbidden; SET may replace a complete string.
 An expression is an integer literal, string literal, Boolean literal, variable, unary minus,
 parenthesized expression, function call, array literal, indexed expression,
 LENGTH call or binary operation.
-A call is a case-sensitive identifier followed by a parenthesized,
-comma-separated argument list. An empty list is permitted.
+A call is a case-sensitive identifier, optionally qualified as Module::name,
+followed by a parenthesized, comma-separated argument list. An empty list is permitted.
 
 | Precedence (high to low) | Operators | Operand types |
 | --- | --- | --- |
@@ -160,8 +165,8 @@ both operands to their ordinary decimal or string representation. Boolean values
 values and returns YES or NO (even PERHAPS equals itself). Ordered comparisons
 are integer-only. No other implicit type conversion takes place.
 
-ASCII asterisk and slash are not currently legal operators. Their future
-roles are reserved conceptually, not implemented.
+ASCII asterisk and single slash are not legal arithmetic operators. Asterisk
+is reserved for future pointers; slash-slash begins a comment.
 
 ## 5. Execution
 
@@ -232,16 +237,60 @@ RETURN propagates out of a function normally. There is no fallthrough.
 A match with no applicable arm is a runtime error; exhaustive checking is
 not performed by `check`.
 
+### Headers and modules
+
+The main program may include zero or more distinct headers after PROGRAM-ID
+and before any declaration or procedure division. An include is an unindented
+`INCLUDE "Module.qxh";` statement. Module names consist of an ASCII letter
+or underscore followed by ASCII letters, digits or underscores and are
+case-sensitive. YES, NO, PERHAPS and LENGTH are reserved module names. Paths,
+directory separators, other extensions and duplicate includes are rejected.
+
+The loader reads both `Module.qxh` and `Module.qxm`. They are independent
+numbered UTF-8 sources; all physical layout rules apply to each file.
+
+```ebnf
+header = "HEADER-ID. ", identifier, ";",
+         declaration_division, "END HEADER ", identifier, ";" ;
+module = "MODULE-ID. ", identifier, ";",
+         { function }, "END MODULE ", identifier, ";" ;
+```
+
+The header and module names must equal the included filename stem. The
+declaration division uses two-space indentation. A module must define every
+prototype exactly once with the correct signature, and may not define a
+function without a prototype. The module cannot itself include files or have
+a procedure division. All declared functions are exported.
+
+The main program invokes imported functions as `Module::name(args)`.
+Local functions and imported functions use separate namespaces. Inside a
+module, a function can call another function in that module with an
+unqualified name or its own namespace qualifier. It cannot call a main
+program function or another module. Unqualified calls from main never
+implicitly search imported namespaces. Calls still use isolated frames
+with value semantics.
+
+The CLI resolves file names relative to the entry point's parent directory.
+The library functions `check_with_loader` and `run_with_loader` accept a
+caller-defined loader from filename to UTF-8 String or error message. The
+standalone `check` and `run` functions reject included files when no loader
+is supplied. Missing files produce a Link error at the INCLUDE line.
+Malformed or inconsistent module sources produce errors against their own
+file and numbered line. Syntax checking always links every include without
+running any code.
+
 ## 6. Diagnostics
 
-Every source-related error has a phase (Layout, Lexer, Parser or Runtime),
+Every source-related error has a phase (Layout, Lexer, Parser, Link or Runtime),
 a physical line index (one-based), and, where available, a declared line
-number. The CLI reports a declared line number in hexadecimal.
+number. The CLI reports a declared line number in hexadecimal. When available, linked
+file diagnostics also report the originating filename.
 
 Syntax and runtime failures produce process exit status 1. Invalid CLI
 arguments return 2. File-reading or output errors return 1.
 
 ## 7. Out of scope
 
-Modules, comments, pointers, general static semantic analysis and native
-code generation are not part of revision 0.5.0.
+Pointers, nested module includes, imports across module namespaces, general
+static semantic analysis and native code generation are not part of revision
+0.6.0.

@@ -53,7 +53,7 @@ pub(crate) fn read(source: &str) -> Result<Vec<SourceLine<'_>>, Error> {
                 )
             })?
         };
-        result.push(SourceLine { location, body });
+        result.push(SourceLine { location, body: without_comment(body) });
     }
 
     if !source.is_empty() && !source.ends_with('\n') {
@@ -67,4 +67,29 @@ pub(crate) fn read(source: &str) -> Result<Vec<SourceLine<'_>>, Error> {
         ));
     }
     Ok(result)
+}
+
+
+/// Strip a slash-slash comment only outside string literals. Doing this
+/// after physical layout validation ensures comments cannot bypass the 72
+/// character limit or the tab ban. Borrow a slice instead of allocating.
+fn without_comment(body: &str) -> &str {
+    let mut quoted = false;
+    let mut escaped = false;
+    for (offset, ch) in body.char_indices() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                quoted = false;
+            }
+        } else if ch == '"' {
+            quoted = true;
+        } else if ch == '/' && body[offset..].starts_with("//") {
+            return body[..offset].trim_end_matches(' ');
+        }
+    }
+    body
 }

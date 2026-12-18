@@ -19,6 +19,7 @@ pub(crate) fn execute(program: &Program) -> Result<Execution, Error> {
         output: String::new(),
         functions: &program.functions,
         call_depth: 0,
+        namespace: None,
     };
     let exit_code = match interpreter.block(&program.statements)? {
         Flow::Exit(code) => code,
@@ -42,6 +43,7 @@ struct Interpreter<'a> {
     output: String,
     functions: &'a BTreeMap<String, Function>,
     call_depth: usize,
+    namespace: Option<String>,
 }
 
 impl Interpreter<'_> {
@@ -148,7 +150,21 @@ impl Interpreter<'_> {
     fn call(&mut self, name: &str, values: Vec<Value>, location: Location) -> Result<Value, Error> {
         // This reference is to the immutable AST, not the mutable interpreter.
         let functions = self.functions;
-        let function = functions.get(name).ok_or_else(|| runtime(location, format!("undefined function {name}")))?;
+        let qualified = if let Some(module) = &self.namespace {
+            // Module functions see their own namespace, never the main
+            // program's functions or another module's declarations.
+            if let Some((explicit, _)) = name.split_once("::") {
+                if explicit != module.as_str() {
+                    return Err(runtime(location, "modules cannot call other namespaces"));
+                }
+                name.to_owned()
+            } else {
+                format!("{module}::{name}")
+            }
+        } else {
+            name.to_owned()
+        };
+        let function = functions.get(&qualified).ok_or_else(|| runtime(location, format!("undefined function {qualified}")))?;
         if values.len() != function.parameters.len() {
             return Err(runtime(location, format!("wrong number of arguments for {name}")));
         }
@@ -161,15 +177,21 @@ impl Interpreter<'_> {
             frame.declare(&parameter.name, &parameter.kind, value, location)?;
         }
         let previous = std::mem::replace(&mut self.environment, frame);
+        let previous_namespace = std::mem::replace(&mut self.namespace, function.module.clone());
         self.call_depth += 1;
         let flow = self.block(&function.body);
         self.call_depth -= 1;
         self.environment = previous;
+        self.namespace = previous_namespace;
         // Restore the caller before propagating a failure or checking the
         // return value. Each call, including recursion, is isolated.
-        match flow? {
+        let annotate = |error: Error| match &function.module {
+            Some(module) => error.in_file(format!("{module}.qxm")),
+            None => error,
+        };
+        match flow.map_err(&annotate)? {
             Flow::Return(value, return_location) => {
-                require_type(&function.result, &value, return_location)?;
+                require_type(&function.result, &value, return_location).map_err(&annotate)?;
                 Ok(value)
             }
             Flow::Continue => Err(runtime(location, format!("function {name} did not RETURN"))),

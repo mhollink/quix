@@ -13,6 +13,7 @@ pub(crate) enum Token {
     Modulo,
     Dot,
     Colon,
+    Scope,
     Comma,
     Equals,
     EqualEqual,

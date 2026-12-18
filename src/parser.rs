@@ -2,7 +2,7 @@
 //! expressions. Splitting the two is useful because line layout is part of
 //! Quix syntax, whereas expression precedence is independent of indentation.
 
-use crate::ast::{Expr, Function, LocatedStatement, MatchArm, Operator, Parameter, Pattern, Program, Signature, Statement, Truth, Type};
+use crate::ast::{Expr, Function, Import, LocatedStatement, MatchArm, Operator, Parameter, Pattern, Program, Signature, Statement, Truth, Type};
 use std::collections::{BTreeMap, HashSet};
 use crate::error::{Error, Location, Phase};
 use crate::lexer;
@@ -19,6 +19,26 @@ pub(crate) fn parse(text: &str) -> Result<Program, Error> {
         .and_then(|tail| tail.strip_suffix(';'))
         .filter(|name| valid_program_name(name))
         .ok_or_else(|| Error::new(Phase::Parser, id.location, "expected PROGRAM-ID. Name;"))?;
+
+    let mut imports = Vec::new();
+    let mut imported_names = HashSet::new();
+    while parser.peek().is_some_and(|line| line.body.starts_with("INCLUDE ")) {
+        let line = parser.next()?;
+        let mut statement = StatementParser::new(lexer::lex(line.body, line.location)?, line.location);
+        statement.word("INCLUDE")?;
+        let filename = match statement.advance() {
+            Some(Token::String(filename)) => filename,
+            _ => return Err(statement.error("expected a quoted .qxh header filename")),
+        };
+        statement.finish()?;
+        let name = filename.strip_suffix(".qxh")
+            .filter(|name| valid_program_name(name) && !reserved_function_name(name))
+            .ok_or_else(|| statement.error("header filename must be ModuleName.qxh (no directories)"))?;
+        if !imported_names.insert(name.to_owned()) {
+            return Err(statement.error(format!("duplicate include of {name}")));
+        }
+        imports.push(Import { name: name.to_owned(), location: line.location });
+    }
 
     let mut declarations = BTreeMap::new();
     if parser.peek().is_some_and(|line| line.body == "DECLARATION DIVISION;") {
@@ -40,7 +60,38 @@ pub(crate) fn parse(text: &str) -> Result<Program, Error> {
     if let Some(extra) = parser.peek() {
         return Err(Error::new(Phase::Parser, extra.location, "unexpected content after END PROGRAM"));
     }
-    Ok(Program { statements, functions })
+    Ok(Program { statements, functions, imports })
+}
+
+/// Parse two deliberately separate files. The header defines the public
+/// signatures, while the implementation supplies exactly one matching
+/// function body per declaration. Attach the originating filename to errors.
+pub(crate) fn parse_module(name: &str, header: &str, implementation: &str) -> Result<BTreeMap<String, Function>, Error> {
+    let declarations = (|| {
+        let mut parser = ProgramParser::new(header)?;
+        parser.exact(&format!("HEADER-ID. {name};"))?;
+        parser.exact("DECLARATION DIVISION;")?;
+        let declarations = parser.declarations()?;
+        parser.exact(&format!("END HEADER {name};"))?;
+        parser.eof()?;
+        Ok::<_, Error>(declarations)
+    })().map_err(|error| error.in_file(format!("{name}.qxh")))?;
+
+    (|| {
+        let mut parser = ProgramParser::new(implementation)?;
+        parser.exact(&format!("MODULE-ID. {name};"))?;
+        let mut functions = BTreeMap::new();
+        while parser.peek().is_some_and(|line| line.body.starts_with("FUNCTION ")) {
+            let (function_name, mut function, location) = parser.function()?;
+            function.module = Some(name.to_owned());
+            validate_definition(&declarations, &mut functions, function_name, function, location)?;
+        }
+        validate_declarations(&declarations, &functions)
+            .map_err(|error| error.in_file(format!("{name}.qxh")))?;
+        parser.exact(&format!("END MODULE {name};"))?;
+        parser.eof()?;
+        Ok::<_, Error>(functions)
+    })().map_err(|error| error.in_file(format!("{name}.qxm")))
 }
 
 /// BTreeMap gives deterministic missing-definition diagnostics and makes
@@ -87,6 +138,10 @@ fn valid_program_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+fn reserved_function_name(name: &str) -> bool {
+    matches!(name, "YES" | "NO" | "PERHAPS" | "LENGTH")
+}
+
 /// Owns the iterator, not the source text. SourceLine borrows slices from the
 /// original string; the AST instead owns its names and literal values.
 struct ProgramParser<'a> {
@@ -108,6 +163,14 @@ impl<'a> ProgramParser<'a> {
 
     fn peek(&mut self) -> Option<SourceLine<'a>> {
         self.lines.peek().copied()
+    }
+
+    fn eof(&mut self) -> Result<(), Error> {
+        if let Some(extra) = self.peek() {
+            Err(Error::new(Phase::Parser, extra.location, "unexpected content after closing marker"))
+        } else {
+            Ok(())
+        }
     }
 
     fn exact(&mut self, expected: &str) -> Result<Location, Error> {
@@ -159,7 +222,7 @@ impl<'a> ProgramParser<'a> {
             Ok(Parameter { name, kind: parser.kind()? })
         })?;
         let mut names = HashSet::new();
-        if parameters.iter().any(|p| !names.insert(&p.name)) {
+        if parameters.iter().any(|p| !names.insert(p.name.clone())) {
             return Err(parser.error("duplicate parameter name"));
         }
         parser.word("RETURNS")?;
@@ -167,7 +230,7 @@ impl<'a> ProgramParser<'a> {
         parser.finish()?;
         let body = self.block(1, Context::Function)?;
         self.exact(&format!("END FUNCTION {name};"))?;
-        Ok((name, Function { parameters, result, body }, line.location))
+        Ok((name, Function { parameters, result, body, module: None }, line.location))
     }
 
     fn match_arms(&mut self, depth: usize, context: Context, arity: usize) -> Result<Vec<MatchArm>, Error> {
@@ -242,7 +305,7 @@ impl<'a> ProgramParser<'a> {
                 parser.finish()?;
                 let then_body = self.block(depth + 1, context)?;
                 let otherwise = format!("{}OTHERWISE;", " ".repeat(spaces));
-                let else_body = if self.peek().is_some_and(|next| next.body == otherwise) {
+                let else_body = if self.peek().is_some_and(|next| next.body == otherwise.as_str()) {
                     self.next()?;
                     self.block(depth + 1, context)?
                 } else {
@@ -343,7 +406,7 @@ impl StatementParser {
 
     fn identifier(&mut self) -> Result<String, Error> {
         match self.advance() {
-            Some(Token::Word(name)) if valid_program_name(&name) && !matches!(name.as_str(), "YES" | "NO" | "PERHAPS" | "LENGTH") => Ok(name),
+            Some(Token::Word(name)) if valid_program_name(&name) && !reserved_function_name(&name) => Ok(name),
             _ => Err(self.error("expected a case-sensitive identifier")),
         }
     }
@@ -447,7 +510,7 @@ impl StatementParser {
                 self.word("WITH")?;
                 Statement::Exit(self.expression(0)?)
             }
-            _ => return Err(self.error("expected LET, SET, DISPLAY, IF, PERFORM or EXIT PROGRAM")),
+            _ => return Err(self.error("expected LET, SET, DISPLAY, RETURN, IF, MATCH, PERFORM or EXIT PROGRAM")),
         };
         self.finish()?;
         Ok(statement)
@@ -476,7 +539,11 @@ impl StatementParser {
                 let items = self.list(Token::CloseBracket, |parser| parser.expression(0))?;
                 Expr::Array { element, items }
             }
-            Some(Token::Word(name)) if valid_program_name(&name) => {
+            Some(Token::Word(mut name)) if valid_program_name(&name) => {
+                if self.take(&Token::Scope) {
+                    let function = self.identifier()?;
+                    name = format!("{name}::{function}");
+                }
                 self.expect(Token::OpenParen)?;
                 let arguments = self.list(Token::CloseParen, |parser| parser.expression(0))?;
                 Expr::Call { name, arguments }

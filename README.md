@@ -61,17 +61,17 @@ interest in either. You probably should learn how to type `×` and `÷`.
 
 ## The worst of many worlds
 
-| Inspiration        | What Quix borrows                                                     | 
+| Inspiration        | What Quix borrows                                                     |
 |--------------------|-----------------------------------------------------------------------|
-| COBOL              | Divisions, verbose declarations and a fixed 72-character line limit   | 
-| BASIC              | Mandatory, strictly increasing six-digit line numbers                 | 
-| PHP                | Dollar-prefixed variables and period-based concatenation              | 
-| C++                | Compulsory semicolons, plus future headers and pointers               | 
-| F#                 | Significant indentation, plus future pattern matching                 | 
-| Mathematics        | Actual multiplication and division symbols                            | 
-| Bureaucracy        | Mandatory explicit program exit and closing declaration               | 
-| Chaos              | Case-insensitive variables, case-sensitive keywords and program names | 
-| Pure inconvenience | Error diagnostics report numbered lines in hexadecimal                | 
+| COBOL              | Divisions, verbose declarations and a fixed 72-character line limit   |
+| BASIC              | Mandatory, strictly increasing six-digit line numbers                 |
+| PHP                | Dollar-prefixed variables and period-based concatenation              |
+| C++                | Compulsory semicolons, separate headers and future pointers               |
+| F#                 | Significant indentation and pattern matching                 |
+| Mathematics        | Actual multiplication and division symbols                            |
+| Bureaucracy        | Mandatory explicit program exit and closing declaration               |
+| Chaos              | Case-insensitive variables, case-sensitive keywords and program names |
+| Pure inconvenience | Error diagnostics report numbered lines in hexadecimal                |
 
 ### Rules, because we need more of them
 
@@ -118,8 +118,8 @@ cargo run -- check examples/hello.qx
 ```
 
 `check` validates the source layout and syntax without executing the program.
-Runtime errors, including the use of undeclared variables, are diagnosed when
-a program is run.
+It also validates imported module declarations. Runtime errors, including
+the use of undeclared variables, are diagnosed when a program is run.
 
 To install the local CLI:
 
@@ -129,10 +129,12 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.5.0
+## Current status: v0.6.0
 
-Quix now supports mutable typed variables, three-valued Booleans, nested
-conditionals and COBOL-style loops. The original programs still work.
+Quix supports mutable typed variables, three-valued Booleans, nested
+conditionals, COBOL-style loops, recursive functions, typed collections,
+pattern matching, and separately declared modules. The original programs
+still work.
 
 ```text
 000010 IDENTIFICATION DIVISION;
@@ -225,7 +227,53 @@ four spaces of indentation for its body. Quix accepts the first matching
 arm and refuses to guess if none matches.
 Run `cargo run -- run examples/fizzbuzz-match.qx`.
 
-See [SPEC.md](SPEC.md) for precise behavior.
+### Header files: extra work by design
+
+A module requires not one, but two additional source files. Both files
+start their numbering independently.
+
+**modules.qx**
+
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. Modules;
+000030 INCLUDE "Math.qxh"; // because one file is not enough
+000040 PROCEDURE DIVISION;
+000050     DISPLAY Math::double(21);
+000060     EXIT PROGRAM WITH 0;
+000070 END PROGRAM Modules;
+```
+
+**Math.qxh**
+
+```text
+000010 HEADER-ID. Math;
+000020 DECLARATION DIVISION;
+000030   DECLARE FUNCTION double(INTEGER) RETURNS INTEGER;
+000040 END HEADER Math;
+```
+
+**Math.qxm**
+
+```text
+000010 MODULE-ID. Math;
+000020 FUNCTION double($value : INTEGER) RETURNS INTEGER;
+000030     RETURN $value × 2;
+000040 END FUNCTION double;
+000050 END MODULE Math;
+```
+
+Run `cargo run -- run examples/modules.qx` to print `42`.
+`check` also loads both files and validates their signatures before any
+execution. A module only sees its own functions; the main program calls
+them using `Module::function(...)`. Includes resolve relative to the main
+source file, and filenames must be simple case-sensitive module names.
+
+Slash-slash comments are now supported outside string literals. Comments
+still count toward the line length. A single slash remains invalid arithmetic.
+
+See [SPEC.md](SPEC.md) for precise behavior and [ARCHITECTURE.md](ARCHITECTURE.md)
+for a walkthrough of the Rust internals.
 
 ### Future sources of suffering
 
@@ -234,8 +282,9 @@ See [SPEC.md](SPEC.md) for precise behavior.
 - [x] Declaration division and forward function declarations.
 - [x] Zero-based arrays, one-based string indexing.
 - [x] F#-style pattern matching with `END MATCH`.
-- [ ] Separate header files and modules.
-- [ ] Reserve `*` for pointers and `/` for comments.
+- [x] Separate header files and modules.
+- [x] Slash-based `//` comments (not division).
+- [ ] Pointers using the reserved `*` character.
 - [ ] Unused variables become compilation errors only on Fridays.
 
 These are deliberately ridiculous design proposals where not yet implemented.
@@ -256,6 +305,7 @@ src/
   interpreter.rs   Expression and statement evaluation
   environment.rs   Lexical scope frames and typed bindings
   value.rs         Runtime values and type rules
+  linker.rs        Header and module resolution
   error.rs         Structured diagnostic errors
 tests/             Language and CLI regression tests
 examples/          Example Quix programs
@@ -264,7 +314,7 @@ examples/          Example Quix programs
 Pipeline:
 
 ```text
-Source → Layout validation → Lexer → Parser / AST → Interpreter
+Source → Layout validation → Lexer → Parser / AST → Linker → Interpreter
 ```
 
 Keep the language core independent from the CLI. This makes its behavior
