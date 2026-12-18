@@ -49,7 +49,10 @@ impl Environment {
         location: Location,
     ) -> Result<(), Error> {
         if slot.kind() != *expected {
-            return Err(runtime(location, format!("reference parameter ${name} requires {expected:?}")));
+            return Err(runtime(
+                location,
+                format!("reference parameter ${name} requires {expected:?}"),
+            ));
         }
         self.insert(name, slot, location)
     }

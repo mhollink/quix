@@ -2,10 +2,11 @@
 //! with terminal I/O; output is collected here so a program is easy to test.
 
 use crate::ast::{
-    Expr, Function, LocatedStatement, MatchArm, Operator, PassingMode, Pattern, Program, Statement, Truth,
+    CatchArm, CatchKind, ExceptionField, Expr, Function, LocatedStatement, MatchArm, Operator,
+    PassingMode, Pattern, Program, Statement, Truth, Type,
 };
 use crate::environment::Environment;
-use crate::error::{runtime, Error, Location};
+use crate::error::{runtime, Error, Location, Phase};
 use crate::memory::{Pointer, Slot};
 use crate::value::{require_type, Value};
 use std::collections::BTreeMap;
@@ -103,6 +104,29 @@ impl Interpreter<'_> {
                 Statement::Return(expr) => {
                     return Ok(Flow::Return(self.evaluate(expr, location)?, location))
                 }
+                Statement::Throw(expr) => {
+                    let error = match self.evaluate(expr, location)? {
+                        Value::String(message) => Error::new(Phase::Exception, location, message),
+                        // Rethrowing the entire diagnostic retains the original
+                        // phase and location, including its originating file.
+                        Value::Exception(error) => error,
+                        _ => {
+                            return Err(runtime(
+                                location,
+                                "THROW EXCEPTION WITH requires STRING or EXCEPTION",
+                            ))
+                        }
+                    };
+                    return Err(error);
+                }
+                Statement::Attempt {
+                    body,
+                    catches,
+                    finally,
+                } => match self.attempt(body, catches, finally)? {
+                    Flow::Continue => {}
+                    flow => return Ok(flow),
+                },
                 Statement::If {
                     condition,
                     then_body,
@@ -173,6 +197,55 @@ impl Interpreter<'_> {
         result
     }
 
+    /// Capture the pending result before running FINALLY. Using ? on the
+    /// attempted block here would skip cleanup, including on an error.
+    fn attempt(
+        &mut self,
+        body: &[LocatedStatement],
+        catches: &[CatchArm],
+        finally: &[LocatedStatement],
+    ) -> Result<Flow, Error> {
+        let pending = match self.scoped(body) {
+            Ok(flow) => Ok(flow),
+            Err(error) => {
+                // Capture the original source before exposing a diagnostic
+                // as a value; later rethrows may cross module boundaries.
+                let origin = match &self.namespace {
+                    Some(module) => format!("{module}.qxm"),
+                    None => "<main>".to_owned(),
+                };
+                let error = error.in_file(origin);
+                let handler = catches.iter().find(|arm| match arm.kind {
+                    CatchKind::Runtime => error.phase == Phase::Runtime,
+                    CatchKind::Exception => error.phase == Phase::Exception,
+                    CatchKind::Any => matches!(error.phase, Phase::Runtime | Phase::Exception),
+                });
+                if let Some(arm) = handler {
+                    self.environment.push();
+                    let result = (|| {
+                        self.environment.declare(
+                            &arm.name,
+                            &Type::Exception,
+                            Value::Exception(error),
+                            arm.location,
+                        )?;
+                        self.block(&arm.body)
+                    })();
+                    self.environment.pop();
+                    result
+                } else {
+                    Err(error)
+                }
+            }
+        };
+        // A normally completing FINALLY preserves the pending result.
+        // An abrupt FINALLY (RETURN or error) deliberately supersedes it.
+        match self.scoped(finally) {
+            Ok(Flow::Continue) => pending,
+            replacement => replacement,
+        }
+    }
+
     fn match_values(
         &mut self,
         values: &[Value],
@@ -211,8 +284,14 @@ impl Interpreter<'_> {
     fn resolve_place(&mut self, place: &Expr, location: Location) -> Result<Slot, Error> {
         match place {
             Expr::Variable(name) => self.environment.slot(name, location),
-            Expr::Dereference(pointer) => self.evaluate(pointer, location)?.pointer(location)?.resolve(location),
-            _ => Err(runtime(location, "reference requires an addressable variable or dereference")),
+            Expr::Dereference(pointer) => self
+                .evaluate(pointer, location)?
+                .pointer(location)?
+                .resolve(location),
+            _ => Err(runtime(
+                location,
+                "reference requires an addressable variable or dereference",
+            )),
         }
     }
 
@@ -316,9 +395,21 @@ impl Interpreter<'_> {
                 value.index(index, location)
             }
             Expr::Length(value) => self.evaluate(value, location)?.length(location),
+            Expr::ExceptionField(field, expression) => {
+                let Value::Exception(error) = self.evaluate(expression, location)? else {
+                    return Err(runtime(location, "exception accessor requires EXCEPTION"));
+                };
+                Ok(Value::String(match field {
+                    ExceptionField::Message => error.message,
+                    ExceptionField::Phase => error.phase.to_string().to_ascii_uppercase(),
+                    ExceptionField::Diagnostic => error.to_string(),
+                }))
+            }
             Expr::Call { name, arguments } => self.call(name, arguments, location),
             Expr::Null(kind) => Ok(Value::Pointer(Pointer::null(kind.clone()))),
-            Expr::AddressOf(place) => Ok(Value::Pointer(self.resolve_place(place, location)?.address())),
+            Expr::AddressOf(place) => Ok(Value::Pointer(
+                self.resolve_place(place, location)?.address(),
+            )),
             Expr::Dereference(_) => Ok(self.resolve_place(expr, location)?.read()),
             Expr::Negate(expr) => self
                 .evaluate(expr, location)?

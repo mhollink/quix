@@ -147,9 +147,27 @@ language error. The question mark operator propagates errors automatically,
 but scopes and calls deliberately capture the result and restore their frame
 before returning it. A question mark used too early would skip that cleanup.
 
+In v0.8 ATTEMPT deliberately captures the result of its scoped block instead
+of immediately using the question mark operator. The interpreter examines
+an Err to select a handler and wraps the same structured Error in
+Value::Exception, rather than inventing a second diagnostic type. It records
+the original module or entry point before handing the value to Quix code.
+A rethrow can simply return that Error untouched, even after the value has
+crossed a function boundary.
+
+Both successful and failing attempts produce a pending Result<Flow, Error>.
+The interpreter evaluates FINALLY in another scope and resolves the two
+outcomes: normal continuation preserves the pending result; an error or
+return in FINALLY replaces it. This explicitly models the intentionally
+awkward return/throw precedence without host panics or language-level
+unwinding machinery. The catch and cleanup scopes are popped on every
+path, just like ordinary blocks, so weak pointers to their locals expire
+normally. Handler selection is not repeated for errors in a catch or cleanup.
+
 Quix collects output in a String. The public Execution value contains that
 output and the program exit code. This keeps tests simple and deliberately
-means runtime failures discard buffered output.
+means uncaught execution failures discard buffered output. Handled failures
+preserve earlier output and side effects.
 
 ### Testing and extending the language
 

@@ -13,6 +13,7 @@ pub(crate) enum Value {
     Boolean(Truth),
     Array { element: Type, items: Vec<Value> },
     Pointer(Pointer),
+    Exception(Error),
 }
 
 impl Value {
@@ -23,6 +24,7 @@ impl Value {
             Self::Boolean(_) => Type::Boolean,
             Self::Array { element, .. } => Type::Array(Box::new(element.clone())),
             Self::Pointer(pointer) => pointer.kind(),
+            Self::Exception(_) => Type::Exception,
         }
     }
 
@@ -98,6 +100,7 @@ impl fmt::Display for Value {
             Self::Boolean(Truth::No) => write!(f, "NO"),
             Self::Boolean(Truth::Perhaps) => write!(f, "PERHAPS"),
             Self::Pointer(pointer) => write!(f, "{pointer}"),
+            Self::Exception(error) => write!(f, "{error}"),
             Self::Array { items, .. } => {
                 write!(f, "[")?;
                 for (index, item) in items.iter().enumerate() {
@@ -117,6 +120,9 @@ pub(crate) fn require_type(kind: &Type, value: &Value, location: Location) -> Re
     if value.kind() == *kind {
         Ok(())
     } else {
-        Err(runtime(location, format!("expected {kind:?}, found {:?}", value.kind())))
+        Err(runtime(
+            location,
+            format!("expected {kind:?}, found {:?}", value.kind()),
+        ))
     }
 }

@@ -9,6 +9,7 @@ pub enum Phase {
     Parser,
     Link,
     Runtime,
+    Exception,
 }
 
 impl fmt::Display for Phase {
@@ -28,7 +29,7 @@ pub struct Error {
     pub phase: Phase,
     pub location: Location,
     pub message: String,
-    /// A linked source file, if the error originated outside the entry point.
+    /// An originating module filename, or <main> for captured entry-point errors.
     pub source_file: Option<String>,
 }
 
@@ -69,7 +70,6 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
-
 
 /// Keep the error classification consistent across runtime components.
 pub(crate) fn runtime(location: Location, message: impl Into<String>) -> Error {

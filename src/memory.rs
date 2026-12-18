@@ -63,7 +63,10 @@ impl Slot {
                 *item = value;
                 Ok(())
             }
-            _ => Err(runtime(location, "indexed assignment requires an ARRAY variable")),
+            _ => Err(runtime(
+                location,
+                "indexed assignment requires an ARRAY variable",
+            )),
         }
     }
 
@@ -86,7 +89,10 @@ pub(crate) struct Pointer {
 
 impl Pointer {
     pub(crate) fn null(pointee: Type) -> Self {
-        Self { pointee, target: None }
+        Self {
+            pointee,
+            target: None,
+        }
     }
 
     pub(crate) fn kind(&self) -> Type {

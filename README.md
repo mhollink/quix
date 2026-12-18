@@ -57,7 +57,8 @@ The result is: 24
 ```
 
 Your keyboard may provide a perfectly good asterisk and slash. Quix has no
-interest in either. You probably should learn how to type `×` and `÷`.
+interest in using either for arithmetic. You probably should learn how to
+type `×` and `÷`.
 
 ## The worst of many worlds
 
@@ -129,12 +130,12 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.7.0
+## Current status: v0.8.0
 
 Quix supports mutable typed variables, three-valued Booleans, nested
 conditionals, COBOL-style loops, recursive functions, typed collections,
-pattern matching, separately declared modules, typed pointers and inconsistent parameter passing. The original programs
-still work.
+pattern matching, separately declared modules, typed pointers, inconsistent
+parameter passing and exception handling. The original programs still work.
 
 ```text
 000010 IDENTIFICATION DIVISION;
@@ -297,7 +298,7 @@ Run `cargo run -- run examples/pointers.qx` to print `42` and `NULL`.
 
 | Parameter type | Default behavior |
 | --- | --- |
-| INTEGER, BOOLEAN | By value |
+| INTEGER, BOOLEAN, EXCEPTION | By value |
 | STRING | Alias the caller's variable; expressions use a private temporary |
 | ARRAY OF type | By value (legacy compatibility, unless explicitly BY REF) |
 | POINTER TO type | By value (the pointer is copied, not its target) |
@@ -306,6 +307,46 @@ Use `BY VALUE` or `BY REFERENCE` (`BY REF` when 72 columns demand
 some mercy) to override the default. The mode is part of the forward
 declaration. See [parameters.qx](examples/parameters.qx) for a program
 where mutating each argument has deliberately different consequences.
+
+### Exception handling: please complete the incident report
+
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. Paperwork;
+000030 PROCEDURE DIVISION;
+000040     ATTEMPT;
+000050         DISPLAY 1 ÷ 0;
+000060     CATCH RUNTIME INTO $fault;
+000070         DISPLAY PHASE($fault) . ": " . MESSAGE($fault);
+000080     CATCH EXCEPTION INTO $fault;
+000090         DISPLAY MESSAGE($fault);
+000100     FINALLY;
+000110         DISPLAY "Paperwork complete.";
+000120     END ATTEMPT;
+000130     EXIT PROGRAM WITH 0;
+000140 END PROGRAM Paperwork;
+```
+
+Output:
+
+```text
+RUNTIME: division by zero
+Paperwork complete.
+```
+
+An `ATTEMPT` must have at least one classified `CATCH` and an explicit
+`FINALLY`, even if the cleanup block is empty. Catch `RUNTIME` errors
+(the interpreter's own complaints), `EXCEPTION` errors (deliberately
+thrown complaints), or `ANY` of the two. The first matching handler wins.
+
+`THROW EXCEPTION WITH "A form is missing";` creates a user exception.
+A caught diagnostic is a typed `EXCEPTION` value: inspect it using
+`MESSAGE`, `PHASE` or `DIAGNOSTIC`, or throw it again to retain the
+original phase and hexadecimal line label. Cleanup runs even when a
+function returns or an exception escapes. In the finest tradition of
+inconvenience, a return or error in FINALLY replaces the pending outcome.
+
+Run `cargo run -- run examples/exceptions.qx`.
 
 See [SPEC.md](SPEC.md) for precise behavior and [ARCHITECTURE.md](ARCHITECTURE.md)
 for a walkthrough of the Rust internals.
@@ -321,7 +362,7 @@ for a walkthrough of the Rust internals.
 - [x] Slash-based `//` comments (not division).
 - [x] Typed pointers using the reserved `*` character.
 - [x] Deliberately inconsistent parameter passing.
-- [ ] Exception handling and additional paperwork.
+- [x] Exception handling and additional paperwork.
 - [ ] Unused variables become compilation errors only on Fridays.
 
 These are deliberately ridiculous design proposals where not yet implemented.

@@ -12,6 +12,7 @@ pub(crate) enum Type {
     Boolean,
     Array(Box<Type>),
     Pointer(Box<Type>),
+    Exception,
 }
 
 /// Unlike Rust's bool, Quix admits uncertainty as a first-class value.
@@ -48,6 +49,7 @@ pub(crate) enum Expr {
     Array { element: Type, items: Vec<Expr> },
     Index(Box<Expr>, Box<Expr>),
     Length(Box<Expr>),
+    ExceptionField(ExceptionField, Box<Expr>),
     Null(Type),
     AddressOf(Box<Expr>),
     Dereference(Box<Expr>),
@@ -69,6 +71,14 @@ impl Expr {
     }
 }
 
+/// Exception accessors read an immutable diagnostic, not global interpreter state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExceptionField {
+    Message,
+    Phase,
+    Diagnostic,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Statement {
     Let {
@@ -83,6 +93,12 @@ pub(crate) enum Statement {
     Display(Expr),
     Exit(Expr),
     Return(Expr),
+    Throw(Expr),
+    Attempt {
+        body: Vec<LocatedStatement>,
+        catches: Vec<CatchArm>,
+        finally: Vec<LocatedStatement>,
+    },
     If {
         condition: Expr,
         then_body: Vec<LocatedStatement>,
@@ -99,6 +115,23 @@ pub(crate) enum Statement {
         until: Expr,
         body: Vec<LocatedStatement>,
     },
+}
+
+/// A catch selector is a closed enumeration rather than a free-form expression.
+/// Only execution errors can reach these arms; syntax and linking cannot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum CatchKind {
+    Runtime,
+    Exception,
+    Any,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CatchArm {
+    pub location: Location,
+    pub kind: CatchKind,
+    pub name: String,
+    pub body: Vec<LocatedStatement>,
 }
 
 /// Patterns select an arm rather than evaluate arbitrary expressions. The
@@ -183,7 +216,11 @@ pub(crate) struct Function {
 impl Function {
     pub(crate) fn signature(&self) -> Signature {
         Signature {
-            parameters: self.parameters.iter().map(|p| p.specification.clone()).collect(),
+            parameters: self
+                .parameters
+                .iter()
+                .map(|p| p.specification.clone())
+                .collect(),
             result: self.result.clone(),
         }
     }

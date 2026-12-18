@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.7.0
+**Revision:** 0.8.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -46,9 +46,10 @@ parameters = parameter, { ",", parameter } ;
 parameter = variable, ":", parameter_type ;
 parameter_type = type, [ "BY", ( "VALUE" | "REFERENCE" | "REF" ) ] ;
 function_block = { declaration | assignment | display | if | perform | match |
-                   return } ;
+                   attempt | throw | return } ;
 return = "RETURN", expression, ";" ;
-block     = { declaration | assignment | display | if | perform | match } ;
+block     = { declaration | assignment | display | if | perform | match |
+              attempt | throw } ;
 identification = "IDENTIFICATION DIVISION;" ;
 program_id     = "PROGRAM-ID. ", identifier, ";" ;
 procedure      = "PROCEDURE DIVISION;" ;
@@ -65,21 +66,26 @@ perform        = "PERFORM VARYING", variable, "FROM", expression,
 match          = "MATCH", expression, { ",", expression }, "WITH;",
                  arm, { arm }, "END MATCH;" ;
 arm            = "|", pattern, { ",", pattern }, "=>",
-                 ( ";" , block | declaration | assignment | display | return ) ;
+                 ( ";" , block | declaration | assignment | display | return | throw ) ;
+attempt        = "ATTEMPT;", block, catch, { catch }, "FINALLY;", block,
+                 "END ATTEMPT;" ;
+catch          = "CATCH", ( "RUNTIME" | "EXCEPTION" | "ANY" ), "INTO",
+                 variable, ";", block ;
+throw          = "THROW EXCEPTION WITH", expression, ";" ;
 pattern        = "_" | variable | integer | "-" , integer | string |
                  "YES" | "NO" | "PERHAPS" |
                  "[", [ pattern, { ",", pattern } ], "]" ;
 exit           = "EXIT PROGRAM WITH", expression, ";" ;
 end            = "END PROGRAM ", identifier, ";" ;
 type           = "INTEGER" | "STRING" | "BOOLEAN" | "ARRAY OF", type |
-                 "POINTER TO", type ;
+                 "POINTER TO", type | "EXCEPTION" ;
 ```
 
 Header and closing lines must match their exact spelling and spacing with no
 indentation after the separator. Procedure statements require four spaces,
 nested blocks add four spaces at each level, and their terminators align with
-the opening statement. `OTHERWISE;`, `END IF;` and `END PERFORM;` are
-exact spellings. Empty blocks are allowed. Within tokenized lines, ASCII spaces
+the opening statement. `OTHERWISE;`, `END IF;`, `END PERFORM;`,
+`FINALLY;` and `END ATTEMPT;` are exact spellings. Empty blocks are allowed. Within tokenized lines, ASCII spaces
 between tokens are optional whenever token boundaries remain unambiguous.
 Keywords and program names are case-sensitive; the two program names must
 match. Identifiers start with an ASCII letter or underscore, followed by
@@ -103,6 +109,7 @@ after the procedure's EXIT and before END PROGRAM.
 | BOOLEAN       | YES, NO, PERHAPS                             |
 | ARRAY OF type | Homogeneous, fixed-length sequence of values |
 | POINTER TO type | Typed non-owning reference to a binding, or typed null |
+| EXCEPTION | A captured execution diagnostic (phase, message and original source location) |
 
 An unsigned integer literal consists of one or more ASCII digits and must
 fit in a signed 64-bit integer. Negative values are expressed with unary
@@ -220,8 +227,8 @@ limit.
 EXIT PROGRAM WITH evaluates an INTEGER exit status between 0 and 255,
 inclusive, and completes execution. The CLI writes buffered output on
 successful interpretation and uses the specified status as its process exit
-code. If any interpreter error occurs, no buffered output is returned or
-printed. Exit statuses other than zero are valid Quix program results.
+code. If an interpreter error escapes all handlers, no buffered output is returned
+or printed. Handled exceptions do not undo previous output or assignments. Exit statuses other than zero are valid Quix program results.
 
 The interpreter parses the entire source before execution. The public
 `check` function validates syntax and physical layout only; it does not
@@ -233,7 +240,8 @@ Each declared function must have exactly one definition. The parser rejects
 duplicate declarations/definitions, mismatched names, parameter types and passing modes,
 return type and duplicate parameter variables. Parameter names are not part
 of the prototype. Variables are ASCII case-insensitive; function names are
-case-sensitive. YES, NO, PERHAPS, LENGTH and NULL are reserved and cannot be function names.
+case-sensitive. YES, NO, PERHAPS, LENGTH, NULL, MESSAGE, PHASE and DIAGNOSTIC
+are reserved and cannot be function names.
 
 Arguments resolve or evaluate left to right in the caller, after checking
 the function name, arity and call depth. They then bind in a fresh invocation
@@ -242,7 +250,7 @@ reference arguments and pointers intentionally allow access to shared storage.
 
 | Type | Default passing mode |
 | --- | --- |
-| INTEGER, BOOLEAN | BY VALUE |
+| INTEGER, BOOLEAN, EXCEPTION | BY VALUE |
 | STRING | Alias if addressable, otherwise use private temporary storage |
 | ARRAY OF type | BY VALUE (backward compatible) |
 | POINTER TO type | BY VALUE (copy pointer, not target) |
@@ -261,7 +269,8 @@ the call. Mutating a reference changes the caller's storage; mutating an
 ordinary parameter changes only its local slot. Returning a pointer to a
 local or temporary produces a dangling pointer, while returning the address
 of a reference parameter may remain valid as long as a caller owns it. DISPLAY shares the program output buffer. RETURN can occur anywhere
-within the function's nested blocks and immediately exits the function.
+within the function's nested blocks and exits the function after any pending
+FINALLY blocks have run.
 Falling through without RETURN, incorrect argument count/types, an undeclared
 call, a return type mismatch or more than 64 simultaneously active function
 calls results in a runtime error. Recursion and mutual recursion are allowed.
@@ -285,7 +294,7 @@ of:
 Arms are tried in source order. The first successful match runs. Failed arms
 discard all partially collected bindings. Case-insensitively duplicate
 binding names within one arm (including nested array patterns) are syntax
-errors. An arm may contain one inline LET, SET, DISPLAY or function RETURN
+errors. An arm may contain one inline LET, SET, DISPLAY, THROW or function RETURN
 statement, or put `=>;` at the end of the arm header and place a block one
 further indentation level below it. A selected arm creates a fresh lexical
 scope and can shadow outer names; assignments follow the normal scope rules.
@@ -293,13 +302,66 @@ RETURN propagates out of a function normally. There is no fallthrough.
 A match with no applicable arm is a runtime error; exhaustive checking is
 not performed by `check`.
 
+### Exception handling
+
+An ATTEMPT consists of an attempted block, one or more CATCH clauses,
+a compulsory FINALLY block (which may be empty), and END ATTEMPT. CATCH,
+FINALLY and END ATTEMPT align with ATTEMPT; their bodies are indented one
+level deeper.
+
+Each CATCH must specify a selector and a variable: CATCH RUNTIME INTO
+$problem, CATCH EXCEPTION INTO $problem, or CATCH ANY INTO $problem
+(terminated with a semicolon). RUNTIME selects interpreter-generated errors;
+EXCEPTION selects explicit user-thrown exceptions; ANY selects either.
+Each selector may appear at most once in an ATTEMPT and ANY must be last.
+Only the first applicable handler executes. Layout, Lexer, Parser and Link
+errors take place before execution and cannot be caught.
+
+THROW EXCEPTION WITH accepts an expression of type STRING or EXCEPTION.
+A STRING creates a new diagnostic with phase Exception and the throwing
+statement's source location. An EXCEPTION propagates the stored diagnostic
+unchanged, retaining its original phase, source and line number.
+Other operand types produce a runtime error.
+
+When a handler is selected, the specified variable is implicitly declared
+as EXCEPTION in a new lexical scope containing the handler body. It may
+shadow an outer variable but is not visible in FINALLY or after the attempt.
+The attempted block and FINALLY also have separate lexical scopes. Exception
+values may be copied, stored, passed as arguments or returned normally. The
+diagnostic itself is immutable (the binding may be reassigned to another
+EXCEPTION). Exception equality compares all diagnostic fields. DISPLAY and
+concatenation use the full formatted diagnostic.
+
+The built-in expressions MESSAGE(exception), PHASE(exception) and
+DIAGNOSTIC(exception) each require one EXCEPTION argument and return a
+STRING. MESSAGE returns the text alone, PHASE the uppercase selector
+RUNTIME or EXCEPTION, and DIAGNOSTIC the same formatted diagnostic used
+by the CLI. All three are reserved function and module names.
+Captured entry-point errors have the source label `<main>`; captured module
+errors carry their original .qxm filename. Rethrows preserve that label
+when crossing function and module boundaries.
+
+Regardless of whether the attempted block succeeds, returns, or fails,
+FINALLY runs once, after any applicable catch. Errors raised inside a
+handler or in FINALLY cannot be caught by sibling handlers of the same
+ATTEMPT; they can be caught by an enclosing ATTEMPT. A normally completing
+FINALLY preserves the pending outcome (normal continuation, function
+return, or unhandled error). If FINALLY itself returns or raises an error,
+that new outcome replaces the previous one. In particular, RETURN from
+FINALLY can suppress an exception. EXIT remains forbidden inside any
+of these blocks.
+
+Exception handling does not roll back earlier assignments or buffered
+output. Scopes are left normally on all control-flow paths, including
+an exception; pointers to expired locals become dangling.
+
 ### Headers and modules
 
 The main program may include zero or more distinct headers after PROGRAM-ID
 and before any declaration or procedure division. An include is an unindented
 `INCLUDE "Module.qxh";` statement. Module names consist of an ASCII letter
 or underscore followed by ASCII letters, digits or underscores and are
-case-sensitive. YES, NO, PERHAPS, LENGTH and NULL are reserved module names. Paths,
+case-sensitive. The reserved function names are also reserved module names. Paths,
 directory separators, other extensions and duplicate includes are rejected.
 
 The loader reads both `Module.qxh` and `Module.qxm`. They are independent
@@ -336,16 +398,16 @@ running any code.
 
 ## 6. Diagnostics
 
-Every source-related error has a phase (Layout, Lexer, Parser, Link or Runtime),
+Every source-related error has a phase (Layout, Lexer, Parser, Link, Runtime or Exception),
 a physical line index (one-based), and, where available, a declared line
 number. The CLI reports a declared line number in hexadecimal. When available, linked
 file diagnostics also report the originating filename.
 
-Syntax and runtime failures produce process exit status 1. Invalid CLI
+Syntax failures and uncaught execution errors produce process exit status 1. Invalid CLI
 arguments return 2. File-reading or output errors return 1.
 
 ## 7. Out of scope
 
-Pointer arithmetic, manual heap allocation, exceptions, nested module includes,
+Pointer arithmetic, manual heap allocation, nested module includes,
 imports across module namespaces, general static semantic analysis and native
-code generation are not part of revision 0.7.0.
+code generation are not part of revision 0.8.0.

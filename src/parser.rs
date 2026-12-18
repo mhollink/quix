@@ -3,8 +3,9 @@
 //! Quix syntax, whereas expression precedence is independent of indentation.
 
 use crate::ast::{
-    Expr, Function, Import, LocatedStatement, MatchArm, Operator, Parameter, ParameterType, PassingMode, Pattern, Program,
-    Signature, Statement, Truth, Type,
+    CatchArm, CatchKind, ExceptionField, Expr, Function, Import, LocatedStatement, MatchArm,
+    Operator, Parameter, ParameterType, PassingMode, Pattern, Program, Signature, Statement, Truth,
+    Type,
 };
 use crate::error::{Error, Location, Phase};
 use crate::lexer;
@@ -216,7 +217,10 @@ fn valid_program_name(name: &str) -> bool {
 }
 
 fn reserved_function_name(name: &str) -> bool {
-    matches!(name, "YES" | "NO" | "PERHAPS" | "LENGTH" | "NULL")
+    matches!(
+        name,
+        "YES" | "NO" | "PERHAPS" | "LENGTH" | "NULL" | "MESSAGE" | "PHASE" | "DIAGNOSTIC"
+    )
 }
 
 /// Owns the iterator, not the source text. SourceLine borrows slices from the
@@ -429,6 +433,58 @@ impl<'a> ProgramParser<'a> {
         Ok(arms)
     }
 
+    /// ATTEMPT requires at least one explicitly classified handler. Reject
+    /// unreachable duplicate selectors during parsing, even in dead code.
+    fn catches(&mut self, depth: usize, context: Context) -> Result<Vec<CatchArm>, Error> {
+        let mut arms = Vec::new();
+        let mut selectors = HashSet::new();
+        while let Some(line) = self.peek() {
+            let spaces = indentation(line.body);
+            if spaces != depth * 4 || !line.body[spaces..].starts_with("CATCH ") {
+                break;
+            }
+            self.next()?;
+            let mut parser = StatementParser::new(
+                lexer::lex(&line.body[spaces..], line.location)?,
+                line.location,
+            );
+            parser.word("CATCH")?;
+            let kind = if parser.take_word("RUNTIME") {
+                CatchKind::Runtime
+            } else if parser.take_word("EXCEPTION") {
+                CatchKind::Exception
+            } else if parser.take_word("ANY") {
+                CatchKind::Any
+            } else {
+                return Err(parser.error("expected CATCH RUNTIME, EXCEPTION or ANY"));
+            };
+            if selectors.contains(&CatchKind::Any) {
+                return Err(parser.error("CATCH ANY must be the final handler"));
+            }
+            if !selectors.insert(kind) {
+                return Err(parser.error("duplicate CATCH selector"));
+            }
+            parser.word("INTO")?;
+            let name = parser.variable()?;
+            parser.finish()?;
+            let body = self.block(depth + 1, context)?;
+            arms.push(CatchArm {
+                location: line.location,
+                kind,
+                name,
+                body,
+            });
+        }
+        if arms.is_empty() {
+            return Err(Error::new(
+                Phase::Parser,
+                self.peek().map(|line| line.location).unwrap_or(self.eof),
+                "ATTEMPT requires at least one CATCH handler",
+            ));
+        }
+        Ok(arms)
+    }
+
     /// A block consumes lines at one indentation level. Dedentation returns
     /// control to its parent, which must then consume the correct END marker.
     /// This deliberately requires both significant indentation and delimiters.
@@ -459,7 +515,20 @@ impl<'a> ProgramParser<'a> {
                 lexer::lex(&line.body[spaces..], line.location)?,
                 line.location,
             );
-            let statement = if parser.take_word("IF") {
+            let statement = if parser.take_word("ATTEMPT") {
+                parser.finish()?;
+                let body = self.block(depth + 1, context)?;
+                let catches = self.catches(depth, context)?;
+                // FINALLY is obligatory, even if it has no statements.
+                self.exact(&format!("{}FINALLY;", " ".repeat(spaces)))?;
+                let finally = self.block(depth + 1, context)?;
+                self.exact(&format!("{}END ATTEMPT;", " ".repeat(spaces)))?;
+                Statement::Attempt {
+                    body,
+                    catches,
+                    finally,
+                }
+            } else if parser.take_word("IF") {
                 let condition = parser.expression(0)?;
                 parser.word("THEN")?;
                 parser.finish()?;
@@ -635,6 +704,7 @@ impl StatementParser {
             Some(Token::Word(word)) if word == "INTEGER" => Ok(Type::Integer),
             Some(Token::Word(word)) if word == "STRING" => Ok(Type::String),
             Some(Token::Word(word)) if word == "BOOLEAN" => Ok(Type::Boolean),
+            Some(Token::Word(word)) if word == "EXCEPTION" => Ok(Type::Exception),
             Some(Token::Word(word)) if word == "ARRAY" => {
                 self.word("OF")?;
                 Ok(Type::Array(Box::new(self.kind()?)))
@@ -643,7 +713,9 @@ impl StatementParser {
                 self.word("TO")?;
                 Ok(Type::Pointer(Box::new(self.kind()?)))
             }
-            _ => Err(self.error("expected INTEGER, STRING, BOOLEAN, ARRAY OF or POINTER TO type")),
+            _ => Err(self.error(
+                "expected INTEGER, STRING, BOOLEAN, EXCEPTION, ARRAY OF or POINTER TO type",
+            )),
         }
     }
 
@@ -728,6 +800,11 @@ impl StatementParser {
             }
             Some(Token::Word(word)) if word == "DISPLAY" => Statement::Display(self.expression(0)?),
             Some(Token::Word(word)) if word == "RETURN" => Statement::Return(self.expression(0)?),
+            Some(Token::Word(word)) if word == "THROW" => {
+                self.word("EXCEPTION")?;
+                self.word("WITH")?;
+                Statement::Throw(self.expression(0)?)
+            }
             Some(Token::Word(word)) if word == "EXIT" => {
                 self.word("PROGRAM")?;
                 self.word("WITH")?;
@@ -735,7 +812,7 @@ impl StatementParser {
             }
             _ => {
                 return Err(self.error(
-                    "expected LET, SET, DISPLAY, RETURN, IF, MATCH, PERFORM or EXIT PROGRAM",
+                    "expected LET, SET, DISPLAY, RETURN, THROW, ATTEMPT, IF, MATCH, PERFORM or EXIT PROGRAM",
                 ))
             }
         };
@@ -768,6 +845,19 @@ impl StatementParser {
                 Expr::AddressOf(Box::new(place))
             }
             Some(Token::Star) => Expr::Dereference(Box::new(self.expression(5)?)),
+            Some(Token::Word(word))
+                if matches!(word.as_str(), "MESSAGE" | "PHASE" | "DIAGNOSTIC") =>
+            {
+                let field = match word.as_str() {
+                    "MESSAGE" => ExceptionField::Message,
+                    "PHASE" => ExceptionField::Phase,
+                    _ => ExceptionField::Diagnostic,
+                };
+                self.expect(Token::OpenParen)?;
+                let expression = self.expression(0)?;
+                self.expect(Token::CloseParen)?;
+                Expr::ExceptionField(field, Box::new(expression))
+            }
             Some(Token::Word(word)) if word == "LENGTH" => {
                 self.expect(Token::OpenParen)?;
                 let expression = self.expression(0)?;
