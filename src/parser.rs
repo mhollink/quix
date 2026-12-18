@@ -2,7 +2,7 @@
 //! expressions. Splitting the two is useful because line layout is part of
 //! Quix syntax, whereas expression precedence is independent of indentation.
 
-use crate::ast::{Expr, Function, LocatedStatement, Operator, Parameter, Program, Signature, Statement, Truth, Type};
+use crate::ast::{Expr, Function, LocatedStatement, MatchArm, Operator, Parameter, Pattern, Program, Signature, Statement, Truth, Type};
 use std::collections::{BTreeMap, HashSet};
 use crate::error::{Error, Location, Phase};
 use crate::lexer;
@@ -170,6 +170,53 @@ impl<'a> ProgramParser<'a> {
         Ok((name, Function { parameters, result, body }, line.location))
     }
 
+    fn match_arms(&mut self, depth: usize, context: Context, arity: usize) -> Result<Vec<MatchArm>, Error> {
+        let mut arms = Vec::new();
+        while let Some(line) = self.peek() {
+            let spaces = indentation(line.body);
+            if spaces < depth * 4 {
+                break;
+            }
+            if spaces != depth * 4 {
+                return Err(Error::new(Phase::Layout, line.location, "match arms require exactly one extra indentation level"));
+            }
+            self.next()?;
+            let mut parser = StatementParser::new(lexer::lex(&line.body[spaces..], line.location)?, line.location);
+            parser.expect(Token::Pipe)?;
+            let mut names = HashSet::new();
+            let mut patterns = vec![parser.pattern(&mut names)?];
+            while parser.take(&Token::Comma) {
+                patterns.push(parser.pattern(&mut names)?);
+            }
+            if patterns.len() != arity {
+                return Err(parser.error("match arm pattern count must match subject count"));
+            }
+            parser.expect(Token::Arrow)?;
+            let body = if parser.take(&Token::Semicolon) {
+                if parser.current.is_some() {
+                    return Err(parser.error("unexpected content after =>;"));
+                }
+                self.block(depth + 1, context)?
+            } else {
+                // Compact arms are allowed, but still require their own
+                // semicolon and may not hide a second inline statement.
+                let statement = parser.statement()?;
+                if matches!(&statement, Statement::Exit(_)) {
+                    return Err(parser.error("EXIT PROGRAM cannot occur inside a match arm"));
+                }
+                if matches!(&statement, Statement::Return(_)) && context != Context::Function {
+                    return Err(parser.error("RETURN is only valid inside a function"));
+                }
+                vec![LocatedStatement { location: line.location, statement }]
+            };
+            arms.push(MatchArm { location: line.location, patterns, body });
+        }
+        if arms.is_empty() {
+            return Err(Error::new(Phase::Parser, self.peek().map(|line| line.location).unwrap_or(self.eof), "MATCH requires at least one arm"));
+        }
+        Ok(arms)
+    }
+
     /// A block consumes lines at one indentation level. Dedentation returns
     /// control to its parent, which must then consume the correct END marker.
     /// This deliberately requires both significant indentation and delimiters.
@@ -203,6 +250,16 @@ impl<'a> ProgramParser<'a> {
                 };
                 self.exact(&format!("{}END IF;", " ".repeat(spaces)))?;
                 Statement::If { condition, then_body, else_body }
+            } else if parser.take_word("MATCH") {
+                let mut subjects = vec![parser.expression(0)?];
+                while parser.take(&Token::Comma) {
+                    subjects.push(parser.expression(0)?);
+                }
+                parser.word("WITH")?;
+                parser.finish()?;
+                let arms = self.match_arms(depth + 1, context, subjects.len())?;
+                self.exact(&format!("{}END MATCH;", " ".repeat(spaces)))?;
+                Statement::Match { subjects, arms }
             } else if parser.take_word("PERFORM") {
                 parser.word("VARYING")?;
                 let variable = parser.variable()?;
@@ -328,6 +385,29 @@ impl StatementParser {
                 Ok(Type::Array(Box::new(self.kind()?)))
             }
             _ => Err(self.error("expected INTEGER, STRING, BOOLEAN or ARRAY OF type")),
+        }
+    }
+
+    fn pattern(&mut self, names: &mut HashSet<String>) -> Result<Pattern, Error> {
+        match self.advance() {
+            Some(Token::Word(word)) if word == "_" => Ok(Pattern::Wildcard),
+            Some(Token::Word(word)) if word == "YES" => Ok(Pattern::Boolean(Truth::Yes)),
+            Some(Token::Word(word)) if word == "NO" => Ok(Pattern::Boolean(Truth::No)),
+            Some(Token::Word(word)) if word == "PERHAPS" => Ok(Pattern::Boolean(Truth::Perhaps)),
+            Some(Token::Variable(name)) => {
+                if !names.insert(name.clone()) {
+                    return Err(self.error(format!("duplicate pattern binding ${name}")));
+                }
+                Ok(Pattern::Bind(name))
+            }
+            Some(Token::Integer(value)) => Ok(Pattern::Integer(value)),
+            Some(Token::String(value)) => Ok(Pattern::String(value)),
+            Some(Token::Minus) => match self.advance() {
+                Some(Token::Integer(value)) => Ok(Pattern::Integer(-value)),
+                _ => Err(self.error("negative pattern requires an integer literal")),
+            },
+            Some(Token::OpenBracket) => Ok(Pattern::Array(self.list(Token::CloseBracket, |parser| parser.pattern(names))?)),
+            _ => Err(self.error("expected a literal, _, $binding or array pattern")),
         }
     }
 

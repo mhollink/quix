@@ -1,0 +1,14 @@
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. FizzBuzzMatch;
+000030 PROCEDURE DIVISION;
+000040     LET $i : INTEGER = 0;
+000050     PERFORM VARYING $i FROM 1 BY 1 UNTIL $i > 100;
+000060         MATCH $i % 3, $i % 5 WITH;
+000070             | 0, 0 => DISPLAY "Fizz" . "Buzz";
+000080             | 0, _ => DISPLAY "Fizz";
+000090             | _, 0 => DISPLAY "Buzz";
+000100             | _, _ => DISPLAY $i;
+000110         END MATCH;
+000120     END PERFORM;
+000130     EXIT PROGRAM WITH 0;
+000140 END PROGRAM FizzBuzzMatch;

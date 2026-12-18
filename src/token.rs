@@ -16,6 +16,8 @@ pub(crate) enum Token {
     Comma,
     Equals,
     EqualEqual,
+    Arrow,
+    Pipe,
     NotEqual,
     Less,
     LessEqual,

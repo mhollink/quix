@@ -69,6 +69,7 @@ pub(crate) enum Statement {
         then_body: Vec<LocatedStatement>,
         else_body: Vec<LocatedStatement>,
     },
+    Match { subjects: Vec<Expr>, arms: Vec<MatchArm> },
     Perform {
         variable: String,
         start: Expr,
@@ -76,6 +77,25 @@ pub(crate) enum Statement {
         until: Expr,
         body: Vec<LocatedStatement>,
     },
+}
+
+/// Patterns select an arm rather than evaluate arbitrary expressions. The
+/// separate enum prevents a pattern from accidentally performing side effects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Pattern {
+    Wildcard,
+    Bind(String),
+    Integer(i64),
+    String(String),
+    Boolean(Truth),
+    Array(Vec<Pattern>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MatchArm {
+    pub location: Location,
+    pub patterns: Vec<Pattern>,
+    pub body: Vec<LocatedStatement>,
 }
 
 /// Location is stored alongside, rather than inside, each statement variant.

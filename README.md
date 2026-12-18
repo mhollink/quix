@@ -129,7 +129,7 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.4.0
+## Current status: v0.5.0
 
 Quix now supports mutable typed variables, three-valued Booleans, nested
 conditionals and COBOL-style loops. The original programs still work.
@@ -200,6 +200,31 @@ Arrays start at zero. Strings start at one. Both use square brackets.
 Naturally, an empty array requires an explicit element type.
 Run `cargo run -- run examples/collections.qx`.
 
+### Pattern matching, now with extra endings
+
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. FizzBuzzMatch;
+000030 PROCEDURE DIVISION;
+000040     LET $i : INTEGER = 0;
+000050     PERFORM VARYING $i FROM 1 BY 1 UNTIL $i > 100;
+000060         MATCH $i % 3, $i % 5 WITH;
+000070             | 0, 0 => DISPLAY "Fizz" . "Buzz";
+000080             | 0, _ => DISPLAY "Fizz";
+000090             | _, 0 => DISPLAY "Buzz";
+000100             | _, _ => DISPLAY $i;
+000110         END MATCH;
+000120     END PERFORM;
+000130     EXIT PROGRAM WITH 0;
+000140 END PROGRAM FizzBuzzMatch;
+```
+
+Arms may also introduce scoped bindings and do exact-length array
+destructuring. A multi-statement arm starts with `=>;` and adds another
+four spaces of indentation for its body. Quix accepts the first matching
+arm and refuses to guess if none matches.
+Run `cargo run -- run examples/fizzbuzz-match.qx`.
+
 See [SPEC.md](SPEC.md) for precise behavior.
 
 ### Future sources of suffering
@@ -208,7 +233,7 @@ See [SPEC.md](SPEC.md) for precise behavior.
 - [x] A third Boolean value: `PERHAPS`.
 - [x] Declaration division and forward function declarations.
 - [x] Zero-based arrays, one-based string indexing.
-- [ ] F#-style pattern matching with `END MATCH`.
+- [x] F#-style pattern matching with `END MATCH`.
 - [ ] Separate header files and modules.
 - [ ] Reserve `*` for pointers and `/` for comments.
 - [ ] Unused variables become compilation errors only on Fridays.

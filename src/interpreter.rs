@@ -1,7 +1,7 @@
 //! A tree-walking interpreter executes AST nodes directly. Only the CLI deals
 //! with terminal I/O; output is collected here so a program is easy to test.
 
-use crate::ast::{Expr, Function, LocatedStatement, Operator, Program, Statement, Truth};
+use crate::ast::{Expr, Function, LocatedStatement, MatchArm, Operator, Pattern, Program, Statement, Truth};
 use crate::environment::{require_type, runtime, Environment};
 use std::collections::BTreeMap;
 use crate::error::{Error, Location};
@@ -82,6 +82,16 @@ impl Interpreter<'_> {
                         flow => return Ok(flow),
                     }
                 }
+                Statement::Match { subjects, arms } => {
+                    let mut values = Vec::new();
+                    for subject in subjects {
+                        values.push(self.evaluate(subject, location)?);
+                    }
+                    match self.match_values(&values, arms, location)? {
+                        Flow::Continue => {},
+                        flow => return Ok(flow),
+                    }
+                }
                 Statement::Perform { variable, start, step, until, body } => {
                     let start = self.evaluate(start, location)?.integer(location)?;
                     let step = self.evaluate(step, location)?.integer(location)?;
@@ -112,6 +122,27 @@ impl Interpreter<'_> {
         // Do not use ? before pop: that would leak this scope on an error.
         self.environment.pop();
         result
+    }
+
+    fn match_values(&mut self, values: &[Value], arms: &[MatchArm], location: Location) -> Result<Flow, Error> {
+        for arm in arms {
+            let mut bindings = Vec::new();
+            // Bindings are staged locally. A partially matching arm must
+            // not introduce variables into the environment of the next arm.
+            if !arm.patterns.iter().zip(values).all(|(pattern, value)| matches_pattern(pattern, value, &mut bindings)) {
+                continue;
+            }
+            self.environment.push();
+            let result = (|| {
+                for (name, value) in bindings {
+                    self.environment.declare(&name, &value.kind(), value, arm.location)?;
+                }
+                self.block(&arm.body)
+            })();
+            self.environment.pop();
+            return result;
+        }
+        Err(runtime(location, "MATCH had no applicable arm"))
     }
 
     fn call(&mut self, name: &str, values: Vec<Value>, location: Location) -> Result<Value, Error> {
@@ -184,6 +215,25 @@ impl Interpreter<'_> {
                 binary(left, *operator, right, location)
             }
         }
+    }
+}
+
+/// Patterns are pure tests (plus bindings): first-match semantics remain
+/// deterministic and subjects are never evaluated more than once.
+fn matches_pattern(pattern: &Pattern, value: &Value, bindings: &mut Vec<(String, Value)>) -> bool {
+    match (pattern, value) {
+        (Pattern::Wildcard, _) => true,
+        (Pattern::Bind(name), value) => {
+            bindings.push((name.clone(), value.clone()));
+            true
+        }
+        (Pattern::Integer(expected), Value::Integer(actual)) => expected == actual,
+        (Pattern::String(expected), Value::String(actual)) => expected == actual,
+        (Pattern::Boolean(expected), Value::Boolean(actual)) => expected == actual,
+        (Pattern::Array(patterns), Value::Array { items, .. }) => {
+            patterns.len() == items.len() && patterns.iter().zip(items).all(|(pattern, item)| matches_pattern(pattern, item, bindings))
+        }
+        _ => false,
     }
 }
 

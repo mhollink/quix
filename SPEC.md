@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.4.0
+**Revision:** 0.5.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -39,10 +39,10 @@ function  = "FUNCTION", identifier, "(", [ parameters ], ")",
             "END FUNCTION ", identifier, ";" ;
 parameters = parameter, { ",", parameter } ;
 parameter = variable, ":", type ;
-function_block = { declaration | assignment | display | if | perform |
+function_block = { declaration | assignment | display | if | perform | match |
                    return } ;
 return = "RETURN", expression, ";" ;
-block     = { declaration | assignment | display | if | perform } ;
+block     = { declaration | assignment | display | if | perform | match } ;
 identification = "IDENTIFICATION DIVISION;" ;
 program_id     = "PROGRAM-ID. ", identifier, ";" ;
 procedure      = "PROCEDURE DIVISION;" ;
@@ -55,6 +55,13 @@ if             = "IF", expression, "THEN;", block,
 perform        = "PERFORM VARYING", variable, "FROM", expression,
                  "BY", expression, "UNTIL", expression, ";",
                  block, "END PERFORM;" ;
+match          = "MATCH", expression, { ",", expression }, "WITH;",
+                 arm, { arm }, "END MATCH;" ;
+arm            = "|", pattern, { ",", pattern }, "=>",
+                 ( ";" , block | declaration | assignment | display | return ) ;
+pattern        = "_" | variable | integer | "-" , integer | string |
+                 "YES" | "NO" | "PERHAPS" |
+                 "[", [ pattern, { ",", pattern } ], "]" ;
 exit           = "EXIT PROGRAM WITH", expression, ";" ;
 end            = "END PROGRAM ", identifier, ";" ;
 type           = "INTEGER" | "STRING" | "BOOLEAN" | "ARRAY OF", type ;
@@ -201,6 +208,30 @@ calls results in a runtime error. Recursion and mutual recursion are allowed.
 `check` validates prototypes against definitions, but does not check calls,
 type compatibility of expressions or return paths.
 
+### Pattern matching
+
+MATCH evaluates one or more subject expressions left to right, exactly once.
+Arms must be one indentation level deeper than MATCH and END MATCH aligns
+with MATCH. Every arm has as many patterns as subjects. Each pattern is one
+of:
+
+- `_`: wildcard matching anything.
+- Integer, negative integer, string or Boolean literal: exact type and value.
+- `$name`: binds the subject by value in the arm's new scope.
+- `[pattern, ...]`: matches an array of exactly that length and recursively
+  matches each element. The empty pattern `[]` matches any empty array.
+
+Arms are tried in source order. The first successful match runs. Failed arms
+discard all partially collected bindings. Case-insensitively duplicate
+binding names within one arm (including nested array patterns) are syntax
+errors. An arm may contain one inline LET, SET, DISPLAY or function RETURN
+statement, or put `=>;` at the end of the arm header and place a block one
+further indentation level below it. A selected arm creates a fresh lexical
+scope and can shadow outer names; assignments follow the normal scope rules.
+RETURN propagates out of a function normally. There is no fallthrough.
+A match with no applicable arm is a runtime error; exhaustive checking is
+not performed by `check`.
+
 ## 6. Diagnostics
 
 Every source-related error has a phase (Layout, Lexer, Parser or Runtime),
@@ -213,4 +244,4 @@ arguments return 2. File-reading or output errors return 1.
 ## 7. Out of scope
 
 Modules, comments, pointers, general static semantic analysis and native
-code generation are not part of revision 0.4.0.
+code generation are not part of revision 0.5.0.
