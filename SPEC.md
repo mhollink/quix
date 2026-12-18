@@ -93,11 +93,11 @@ after the procedure's EXIT and before END PROGRAM.
 
 ## 3. Values and variables
 
-| Type | Representation |
-| --- | --- |
-| INTEGER | Signed 64-bit integer |
-| STRING | UTF-8 text |
-| BOOLEAN | YES, NO, PERHAPS |
+| Type          | Representation                               |
+|---------------|----------------------------------------------|
+| INTEGER       | Signed 64-bit integer                        |
+| STRING        | UTF-8 text                                   |
+| BOOLEAN       | YES, NO, PERHAPS                             |
 | ARRAY OF type | Homogeneous, fixed-length sequence of values |
 
 An unsigned integer literal consists of one or more ASCII digits and must
@@ -111,7 +111,8 @@ Raw physical newlines in strings are not supported.
 
 Variables use `$` followed by an ASCII letter or underscore and then zero or
 more ASCII letters, digits or underscores. Variable names are ASCII
-case-insensitive. They must be declared with LET before use. Each block has a lexical scope. LET declares in the current scope; duplicate
+case-insensitive. They must be declared with LET before use. Each block has a lexical scope. LET declares in the current
+scope; duplicate
 names in that scope are errors. An inner declaration may shadow an outer one.
 SET updates the nearest visible binding. Initializers and assignments must
 match the declared type exactly. Each selected branch and each loop iteration
@@ -136,15 +137,15 @@ LENGTH call or binary operation.
 A call is a case-sensitive identifier, optionally qualified as Module::name,
 followed by a parenthesized, comma-separated argument list. An empty list is permitted.
 
-| Precedence (high to low) | Operators | Operand types |
-| --- | --- | --- |
-| 6 | Postfix `[index]` | ARRAY or STRING, INTEGER |
-| 5 | Unary `-` | INTEGER |
-| 4 | `×`, `÷`, `%` | INTEGER, INTEGER |
-| 3 | `+`, `-` | INTEGER, INTEGER |
-| 2 | `.` | Any supported pair |
-| 1 | `==`, `!=`, `IS EQUAL TO`, `IS NOT EQUAL TO` | Same type |
-| 1 | `<`, `<=`, `>`, `>=` | INTEGER, INTEGER |
+| Precedence (high to low) | Operators                                    | Operand types            |
+|--------------------------|----------------------------------------------|--------------------------|
+| 6                        | Postfix `[index]`                            | ARRAY or STRING, INTEGER |
+| 5                        | Unary `-`                                    | INTEGER                  |
+| 4                        | `×`, `÷`, `%`                                | INTEGER, INTEGER         |
+| 3                        | `+`, `-`                                     | INTEGER, INTEGER         |
+| 2                        | `.`                                          | Any supported pair       |
+| 1                        | `==`, `!=`, `IS EQUAL TO`, `IS NOT EQUAL TO` | Same type                |
+| 1                        | `<`, `<=`, `>`, `>=`                         | INTEGER, INTEGER         |
 
 Binary operators of equal precedence associate left to right. Unary minus
 associates to the right. Parentheses override precedence.
@@ -161,7 +162,8 @@ type. Concatenation uses the same printable representation.
 Integer arithmetic is checked; overflow, division by zero and remainder by
 zero produce runtime errors. Division truncates toward zero. Remainder
 follows the dividend's sign. Concatenation creates a STRING by converting
-both operands to their ordinary decimal or string representation. Boolean values print as YES, NO or PERHAPS. Equality compares same-type
+both operands to their ordinary decimal or string representation. Boolean values print as YES, NO or PERHAPS. Equality
+compares same-type
 values and returns YES or NO (even PERHAPS equals itself). Ordered comparisons
 are integer-only. No other implicit type conversion takes place.
 

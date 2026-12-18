@@ -1,15 +1,29 @@
 use quix::{check, run, Phase};
 
 fn program(body: &[&str]) -> String {
-    let mut lines = vec!["IDENTIFICATION DIVISION;", "PROGRAM-ID. Test;", "PROCEDURE DIVISION;"];
+    let mut lines = vec![
+        "IDENTIFICATION DIVISION;",
+        "PROGRAM-ID. Test;",
+        "PROCEDURE DIVISION;",
+    ];
     lines.extend(body);
     lines.extend(["    EXIT PROGRAM WITH 0;", "END PROGRAM Test;"]);
-    lines.iter().enumerate().map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10)).collect::<Vec<_>>().concat()
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 #[test]
 fn deliberately_inconsistent_indices() {
-    assert_eq!(run(include_str!("../examples/collections.qx")).unwrap().output, "99\nQ\n3\n");
+    assert_eq!(
+        run(include_str!("../examples/collections.qx"))
+            .unwrap()
+            .output,
+        "99\nQ\n3\n"
+    );
     let source = program(&[
         "    LET $word : STRING = \"A×😀\";",
         "    DISPLAY $word[2];",
@@ -66,19 +80,36 @@ fn collection_runtime_errors() {
 
 #[test]
 fn malformed_array_list_rejected() {
-    assert_eq!(check(&program(&["    DISPLAY [INTEGER: 1,];"])).unwrap_err().phase, Phase::Parser);
+    assert_eq!(
+        check(&program(&["    DISPLAY [INTEGER: 1,];"]))
+            .unwrap_err()
+            .phase,
+        Phase::Parser
+    );
 }
 
 #[test]
 fn functions_receive_arrays_by_value() {
     let source = [
-        "IDENTIFICATION DIVISION;", "PROGRAM-ID. Test;", "DECLARATION DIVISION;",
+        "IDENTIFICATION DIVISION;",
+        "PROGRAM-ID. Test;",
+        "DECLARATION DIVISION;",
         "  DECLARE FUNCTION mutate(ARRAY OF INTEGER) RETURNS INTEGER;",
         "PROCEDURE DIVISION;",
         "    LET $a : ARRAY OF INTEGER = [INTEGER: 5];",
-        "    DISPLAY mutate($a);", "    DISPLAY $a[0];", "    EXIT PROGRAM WITH 0;",
+        "    DISPLAY mutate($a);",
+        "    DISPLAY $a[0];",
+        "    EXIT PROGRAM WITH 0;",
         "FUNCTION mutate($a : ARRAY OF INTEGER) RETURNS INTEGER;",
-        "    SET $a[0] TO 99;", "    RETURN $a[0];", "END FUNCTION mutate;", "END PROGRAM Test;",
-    ].iter().enumerate().map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10)).collect::<Vec<_>>().concat();
+        "    SET $a[0] TO 99;",
+        "    RETURN $a[0];",
+        "END FUNCTION mutate;",
+        "END PROGRAM Test;",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10))
+    .collect::<Vec<_>>()
+    .concat();
     assert_eq!(run(&source).unwrap().output, "99\n5\n");
 }

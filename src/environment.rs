@@ -18,7 +18,9 @@ pub(crate) struct Environment {
 
 impl Environment {
     pub(crate) fn new() -> Self {
-        Self { scopes: vec![HashMap::new()] }
+        Self {
+            scopes: vec![HashMap::new()],
+        }
     }
 
     pub(crate) fn push(&mut self) {
@@ -32,24 +34,51 @@ impl Environment {
         self.scopes.pop();
     }
 
-    pub(crate) fn declare(&mut self, name: &str, kind: &Type, value: Value, location: Location) -> Result<(), Error> {
+    pub(crate) fn declare(
+        &mut self,
+        name: &str,
+        kind: &Type,
+        value: Value,
+        location: Location,
+    ) -> Result<(), Error> {
         let scope = self.scopes.last_mut().expect("root scope");
         if scope.contains_key(name) {
-            return Err(runtime(location, format!("variable ${name} has already been declared")));
+            return Err(runtime(
+                location,
+                format!("variable ${name} has already been declared"),
+            ));
         }
         require_type(kind, &value, location)?;
-        scope.insert(name.to_owned(), Binding { kind: kind.clone(), value });
+        scope.insert(
+            name.to_owned(),
+            Binding {
+                kind: kind.clone(),
+                value,
+            },
+        );
         Ok(())
     }
 
     pub(crate) fn get(&self, name: &str, location: Location) -> Result<Value, Error> {
-        self.scopes.iter().rev().find_map(|scope| scope.get(name))
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name))
             .map(|binding| binding.value.clone())
             .ok_or_else(|| runtime(location, format!("variable ${name} has not been declared")))
     }
 
-    pub(crate) fn set(&mut self, name: &str, value: Value, location: Location) -> Result<(), Error> {
-        let binding = self.scopes.iter_mut().rev().find_map(|scope| scope.get_mut(name))
+    pub(crate) fn set(
+        &mut self,
+        name: &str,
+        value: Value,
+        location: Location,
+    ) -> Result<(), Error> {
+        let binding = self
+            .scopes
+            .iter_mut()
+            .rev()
+            .find_map(|scope| scope.get_mut(name))
             .ok_or_else(|| runtime(location, format!("variable ${name} has not been declared")))?;
         require_type(&binding.kind, &value, location)?;
         binding.value = value;
@@ -58,28 +87,46 @@ impl Environment {
 
     /// Mutate a single array element in the nearest visible binding. The
     /// binding retains its declared element type even when the array is empty.
-    pub(crate) fn set_index(&mut self, name: &str, index: i64, value: Value, location: Location) -> Result<(), Error> {
-        let binding = self.scopes.iter_mut().rev().find_map(|scope| scope.get_mut(name))
+    pub(crate) fn set_index(
+        &mut self,
+        name: &str,
+        index: i64,
+        value: Value,
+        location: Location,
+    ) -> Result<(), Error> {
+        let binding = self
+            .scopes
+            .iter_mut()
+            .rev()
+            .find_map(|scope| scope.get_mut(name))
             .ok_or_else(|| runtime(location, format!("variable ${name} has not been declared")))?;
         match &mut binding.value {
             Value::Array { element, items } => {
                 require_type(element, &value, location)?;
-                let offset = usize::try_from(index).map_err(|_| runtime(location, "array index out of bounds"))?;
-                let item = items.get_mut(offset).ok_or_else(|| runtime(location, "array index out of bounds"))?;
+                let offset = usize::try_from(index)
+                    .map_err(|_| runtime(location, "array index out of bounds"))?;
+                let item = items
+                    .get_mut(offset)
+                    .ok_or_else(|| runtime(location, "array index out of bounds"))?;
                 *item = value;
                 Ok(())
             }
-            _ => Err(runtime(location, "indexed assignment requires an ARRAY variable")),
+            _ => Err(runtime(
+                location,
+                "indexed assignment requires an ARRAY variable",
+            )),
         }
     }
-
 }
 
 pub(crate) fn require_type(kind: &Type, value: &Value, location: Location) -> Result<(), Error> {
     if value.kind() == *kind {
         Ok(())
     } else {
-        Err(runtime(location, format!("expected {kind:?}, found {:?}", value.kind())))
+        Err(runtime(
+            location,
+            format!("expected {kind:?}, found {:?}", value.kind()),
+        ))
     }
 }
 

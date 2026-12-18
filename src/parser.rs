@@ -2,12 +2,15 @@
 //! expressions. Splitting the two is useful because line layout is part of
 //! Quix syntax, whereas expression precedence is independent of indentation.
 
-use crate::ast::{Expr, Function, Import, LocatedStatement, MatchArm, Operator, Parameter, Pattern, Program, Signature, Statement, Truth, Type};
-use std::collections::{BTreeMap, HashSet};
+use crate::ast::{
+    Expr, Function, Import, LocatedStatement, MatchArm, Operator, Parameter, Pattern, Program,
+    Signature, Statement, Truth, Type,
+};
 use crate::error::{Error, Location, Phase};
 use crate::lexer;
 use crate::source::{self, SourceLine};
 use crate::token::Token;
+use std::collections::{BTreeMap, HashSet};
 
 pub(crate) fn parse(text: &str) -> Result<Program, Error> {
     let mut parser = ProgramParser::new(text)?;
@@ -22,51 +25,92 @@ pub(crate) fn parse(text: &str) -> Result<Program, Error> {
 
     let mut imports = Vec::new();
     let mut imported_names = HashSet::new();
-    while parser.peek().is_some_and(|line| line.body.starts_with("INCLUDE ")) {
+    while parser
+        .peek()
+        .is_some_and(|line| line.body.starts_with("INCLUDE "))
+    {
         let line = parser.next()?;
-        let mut statement = StatementParser::new(lexer::lex(line.body, line.location)?, line.location);
+        let mut statement =
+            StatementParser::new(lexer::lex(line.body, line.location)?, line.location);
         statement.word("INCLUDE")?;
         let filename = match statement.advance() {
             Some(Token::String(filename)) => filename,
             _ => return Err(statement.error("expected a quoted .qxh header filename")),
         };
         statement.finish()?;
-        let name = filename.strip_suffix(".qxh")
+        let name = filename
+            .strip_suffix(".qxh")
             .filter(|name| valid_program_name(name) && !reserved_function_name(name))
-            .ok_or_else(|| statement.error("header filename must be ModuleName.qxh (no directories)"))?;
+            .ok_or_else(|| {
+                statement.error("header filename must be ModuleName.qxh (no directories)")
+            })?;
         if !imported_names.insert(name.to_owned()) {
             return Err(statement.error(format!("duplicate include of {name}")));
         }
-        imports.push(Import { name: name.to_owned(), location: line.location });
+        imports.push(Import {
+            name: name.to_owned(),
+            location: line.location,
+        });
     }
 
     let mut declarations = BTreeMap::new();
-    if parser.peek().is_some_and(|line| line.body == "DECLARATION DIVISION;") {
+    if parser
+        .peek()
+        .is_some_and(|line| line.body == "DECLARATION DIVISION;")
+    {
         parser.next()?;
         declarations = parser.declarations()?;
     }
     parser.exact("PROCEDURE DIVISION;")?;
     let statements = parser.block(1, Context::Procedure)?;
     let mut functions = BTreeMap::new();
-    while parser.peek().is_some_and(|line| line.body.starts_with("FUNCTION ")) {
+    while parser
+        .peek()
+        .is_some_and(|line| line.body.starts_with("FUNCTION "))
+    {
         let (function_name, function, location) = parser.function()?;
-        validate_definition(&declarations, &mut functions, function_name, function, location)?;
+        validate_definition(
+            &declarations,
+            &mut functions,
+            function_name,
+            function,
+            location,
+        )?;
     }
     validate_declarations(&declarations, &functions)?;
     let end = parser.exact(&format!("END PROGRAM {name};"))?;
-    if !matches!(statements.last().map(|line| &line.statement), Some(Statement::Exit(_))) {
-        return Err(Error::new(Phase::Parser, end, "mandatory EXIT PROGRAM WITH expression; is missing"));
+    if !matches!(
+        statements.last().map(|line| &line.statement),
+        Some(Statement::Exit(_))
+    ) {
+        return Err(Error::new(
+            Phase::Parser,
+            end,
+            "mandatory EXIT PROGRAM WITH expression; is missing",
+        ));
     }
     if let Some(extra) = parser.peek() {
-        return Err(Error::new(Phase::Parser, extra.location, "unexpected content after END PROGRAM"));
+        return Err(Error::new(
+            Phase::Parser,
+            extra.location,
+            "unexpected content after END PROGRAM",
+        ));
     }
-    Ok(Program { statements, functions, imports })
+    Ok(Program {
+        statements,
+        functions,
+        imports,
+    })
 }
 
 /// Parse two deliberately separate files. The header defines the public
 /// signatures, while the implementation supplies exactly one matching
 /// function body per declaration. Attach the originating filename to errors.
-pub(crate) fn parse_module(name: &str, header: &str, implementation: &str) -> Result<BTreeMap<String, Function>, Error> {
+pub(crate) fn parse_module(
+    name: &str,
+    header: &str,
+    implementation: &str,
+) -> Result<BTreeMap<String, Function>, Error> {
     let declarations = (|| {
         let mut parser = ProgramParser::new(header)?;
         parser.exact(&format!("HEADER-ID. {name};"))?;
@@ -75,23 +119,34 @@ pub(crate) fn parse_module(name: &str, header: &str, implementation: &str) -> Re
         parser.exact(&format!("END HEADER {name};"))?;
         parser.eof()?;
         Ok::<_, Error>(declarations)
-    })().map_err(|error| error.in_file(format!("{name}.qxh")))?;
+    })()
+    .map_err(|error| error.in_file(format!("{name}.qxh")))?;
 
     (|| {
         let mut parser = ProgramParser::new(implementation)?;
         parser.exact(&format!("MODULE-ID. {name};"))?;
         let mut functions = BTreeMap::new();
-        while parser.peek().is_some_and(|line| line.body.starts_with("FUNCTION ")) {
+        while parser
+            .peek()
+            .is_some_and(|line| line.body.starts_with("FUNCTION "))
+        {
             let (function_name, mut function, location) = parser.function()?;
             function.module = Some(name.to_owned());
-            validate_definition(&declarations, &mut functions, function_name, function, location)?;
+            validate_definition(
+                &declarations,
+                &mut functions,
+                function_name,
+                function,
+                location,
+            )?;
         }
         validate_declarations(&declarations, &functions)
             .map_err(|error| error.in_file(format!("{name}.qxh")))?;
         parser.exact(&format!("END MODULE {name};"))?;
         parser.eof()?;
         Ok::<_, Error>(functions)
-    })().map_err(|error| error.in_file(format!("{name}.qxm")))
+    })()
+    .map_err(|error| error.in_file(format!("{name}.qxm")))
 }
 
 /// BTreeMap gives deterministic missing-definition diagnostics and makes
@@ -105,22 +160,42 @@ fn validate_definition(
     function: Function,
     location: Location,
 ) -> Result<(), Error> {
-    let (signature, _) = declarations.get(&name)
-        .ok_or_else(|| Error::new(Phase::Parser, location, format!("function {name} has no forward declaration")))?;
+    let (signature, _) = declarations.get(&name).ok_or_else(|| {
+        Error::new(
+            Phase::Parser,
+            location,
+            format!("function {name} has no forward declaration"),
+        )
+    })?;
     if signature != &function.signature() {
-        return Err(Error::new(Phase::Parser, location, format!("signature mismatch for {name}")));
+        return Err(Error::new(
+            Phase::Parser,
+            location,
+            format!("signature mismatch for {name}"),
+        ));
     }
     if functions.contains_key(&name) {
-        return Err(Error::new(Phase::Parser, location, format!("duplicate definition of {name}")));
+        return Err(Error::new(
+            Phase::Parser,
+            location,
+            format!("duplicate definition of {name}"),
+        ));
     }
     functions.insert(name, function);
     Ok(())
 }
 
-fn validate_declarations(declarations: &Declarations, functions: &BTreeMap<String, Function>) -> Result<(), Error> {
+fn validate_declarations(
+    declarations: &Declarations,
+    functions: &BTreeMap<String, Function>,
+) -> Result<(), Error> {
     for (name, (_, location)) in declarations {
         if !functions.contains_key(name) {
-            return Err(Error::new(Phase::Parser, *location, format!("function {name} has no definition")));
+            return Err(Error::new(
+                Phase::Parser,
+                *location,
+                format!("function {name} has no definition"),
+            ));
         }
     }
     Ok(())
@@ -134,7 +209,9 @@ enum Context {
 
 fn valid_program_name(name: &str) -> bool {
     let mut chars = name.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
@@ -152,13 +229,21 @@ struct ProgramParser<'a> {
 impl<'a> ProgramParser<'a> {
     fn new(text: &'a str) -> Result<Self, Error> {
         let mut lines = source::read(text)?;
-        let eof = Location { physical_line: lines.len() + 1, line_number: None };
+        let eof = Location {
+            physical_line: lines.len() + 1,
+            line_number: None,
+        };
         lines.retain(|line| !line.body.trim_matches(' ').is_empty());
-        Ok(Self { lines: lines.into_iter().peekable(), eof })
+        Ok(Self {
+            lines: lines.into_iter().peekable(),
+            eof,
+        })
     }
 
     fn next(&mut self) -> Result<SourceLine<'a>, Error> {
-        self.lines.next().ok_or_else(|| Error::new(Phase::Parser, self.eof, "unexpected end of program"))
+        self.lines
+            .next()
+            .ok_or_else(|| Error::new(Phase::Parser, self.eof, "unexpected end of program"))
     }
 
     fn peek(&mut self) -> Option<SourceLine<'a>> {
@@ -167,7 +252,11 @@ impl<'a> ProgramParser<'a> {
 
     fn eof(&mut self) -> Result<(), Error> {
         if let Some(extra) = self.peek() {
-            Err(Error::new(Phase::Parser, extra.location, "unexpected content after closing marker"))
+            Err(Error::new(
+                Phase::Parser,
+                extra.location,
+                "unexpected content after closing marker",
+            ))
         } else {
             Ok(())
         }
@@ -178,7 +267,11 @@ impl<'a> ProgramParser<'a> {
         if line.body == expected {
             Ok(line.location)
         } else {
-            Err(Error::new(Phase::Parser, line.location, format!("expected {expected}")))
+            Err(Error::new(
+                Phase::Parser,
+                line.location,
+                format!("expected {expected}"),
+            ))
         }
     }
 
@@ -192,9 +285,14 @@ impl<'a> ProgramParser<'a> {
             }
             self.next()?;
             if indentation(line.body) != 2 {
-                return Err(Error::new(Phase::Layout, line.location, "declarations require exactly two indentation spaces"));
+                return Err(Error::new(
+                    Phase::Layout,
+                    line.location,
+                    "declarations require exactly two indentation spaces",
+                ));
             }
-            let mut parser = StatementParser::new(lexer::lex(&line.body[2..], line.location)?, line.location);
+            let mut parser =
+                StatementParser::new(lexer::lex(&line.body[2..], line.location)?, line.location);
             parser.word("DECLARE")?;
             parser.word("FUNCTION")?;
             let name = parser.identifier()?;
@@ -203,8 +301,24 @@ impl<'a> ProgramParser<'a> {
             parser.word("RETURNS")?;
             let result_type = parser.kind()?;
             parser.finish()?;
-            if result.insert(name.clone(), (Signature { parameters, result: result_type }, line.location)).is_some() {
-                return Err(Error::new(Phase::Parser, line.location, format!("duplicate declaration of {name}")));
+            if result
+                .insert(
+                    name.clone(),
+                    (
+                        Signature {
+                            parameters,
+                            result: result_type,
+                        },
+                        line.location,
+                    ),
+                )
+                .is_some()
+            {
+                return Err(Error::new(
+                    Phase::Parser,
+                    line.location,
+                    format!("duplicate declaration of {name}"),
+                ));
             }
         }
         Ok(result)
@@ -219,7 +333,10 @@ impl<'a> ProgramParser<'a> {
         let parameters = parser.list(Token::CloseParen, |parser| {
             let name = parser.variable()?;
             parser.expect(Token::Colon)?;
-            Ok(Parameter { name, kind: parser.kind()? })
+            Ok(Parameter {
+                name,
+                kind: parser.kind()?,
+            })
         })?;
         let mut names = HashSet::new();
         if parameters.iter().any(|p| !names.insert(p.name.clone())) {
@@ -230,10 +347,24 @@ impl<'a> ProgramParser<'a> {
         parser.finish()?;
         let body = self.block(1, Context::Function)?;
         self.exact(&format!("END FUNCTION {name};"))?;
-        Ok((name, Function { parameters, result, body, module: None }, line.location))
+        Ok((
+            name,
+            Function {
+                parameters,
+                result,
+                body,
+                module: None,
+            },
+            line.location,
+        ))
     }
 
-    fn match_arms(&mut self, depth: usize, context: Context, arity: usize) -> Result<Vec<MatchArm>, Error> {
+    fn match_arms(
+        &mut self,
+        depth: usize,
+        context: Context,
+        arity: usize,
+    ) -> Result<Vec<MatchArm>, Error> {
         let mut arms = Vec::new();
         while let Some(line) = self.peek() {
             let spaces = indentation(line.body);
@@ -241,10 +372,17 @@ impl<'a> ProgramParser<'a> {
                 break;
             }
             if spaces != depth * 4 {
-                return Err(Error::new(Phase::Layout, line.location, "match arms require exactly one extra indentation level"));
+                return Err(Error::new(
+                    Phase::Layout,
+                    line.location,
+                    "match arms require exactly one extra indentation level",
+                ));
             }
             self.next()?;
-            let mut parser = StatementParser::new(lexer::lex(&line.body[spaces..], line.location)?, line.location);
+            let mut parser = StatementParser::new(
+                lexer::lex(&line.body[spaces..], line.location)?,
+                line.location,
+            );
             parser.expect(Token::Pipe)?;
             let mut names = HashSet::new();
             let mut patterns = vec![parser.pattern(&mut names)?];
@@ -270,12 +408,23 @@ impl<'a> ProgramParser<'a> {
                 if matches!(&statement, Statement::Return(_)) && context != Context::Function {
                     return Err(parser.error("RETURN is only valid inside a function"));
                 }
-                vec![LocatedStatement { location: line.location, statement }]
+                vec![LocatedStatement {
+                    location: line.location,
+                    statement,
+                }]
             };
-            arms.push(MatchArm { location: line.location, patterns, body });
+            arms.push(MatchArm {
+                location: line.location,
+                patterns,
+                body,
+            });
         }
         if arms.is_empty() {
-            return Err(Error::new(Phase::Parser, self.peek().map(|line| line.location).unwrap_or(self.eof), "MATCH requires at least one arm"));
+            return Err(Error::new(
+                Phase::Parser,
+                self.peek().map(|line| line.location).unwrap_or(self.eof),
+                "MATCH requires at least one arm",
+            ));
         }
         Ok(arms)
     }
@@ -289,30 +438,48 @@ impl<'a> ProgramParser<'a> {
         while let Some(line) = self.peek() {
             let spaces = indentation(line.body);
             if spaces % 4 != 0 || spaces > depth * 4 {
-                return Err(Error::new(Phase::Layout, line.location, "statements require exactly four indentation spaces per level"));
+                return Err(Error::new(
+                    Phase::Layout,
+                    line.location,
+                    "statements require exactly four indentation spaces per level",
+                ));
             }
             if spaces < depth * 4 {
                 break;
             }
             if exited {
-                return Err(Error::new(Phase::Parser, line.location, "EXIT PROGRAM must be the final statement"));
+                return Err(Error::new(
+                    Phase::Parser,
+                    line.location,
+                    "EXIT PROGRAM must be the final statement",
+                ));
             }
             self.next()?;
-            let mut parser = StatementParser::new(lexer::lex(&line.body[spaces..], line.location)?, line.location);
+            let mut parser = StatementParser::new(
+                lexer::lex(&line.body[spaces..], line.location)?,
+                line.location,
+            );
             let statement = if parser.take_word("IF") {
                 let condition = parser.expression(0)?;
                 parser.word("THEN")?;
                 parser.finish()?;
                 let then_body = self.block(depth + 1, context)?;
                 let otherwise = format!("{}OTHERWISE;", " ".repeat(spaces));
-                let else_body = if self.peek().is_some_and(|next| next.body == otherwise.as_str()) {
+                let else_body = if self
+                    .peek()
+                    .is_some_and(|next| next.body == otherwise.as_str())
+                {
                     self.next()?;
                     self.block(depth + 1, context)?
                 } else {
                     Vec::new()
                 };
                 self.exact(&format!("{}END IF;", " ".repeat(spaces)))?;
-                Statement::If { condition, then_body, else_body }
+                Statement::If {
+                    condition,
+                    then_body,
+                    else_body,
+                }
             } else if parser.take_word("MATCH") {
                 let mut subjects = vec![parser.expression(0)?];
                 while parser.take(&Token::Comma) {
@@ -335,18 +502,35 @@ impl<'a> ProgramParser<'a> {
                 parser.finish()?;
                 let body = self.block(depth + 1, context)?;
                 self.exact(&format!("{}END PERFORM;", " ".repeat(spaces)))?;
-                Statement::Perform { variable, start, step, until, body }
+                Statement::Perform {
+                    variable,
+                    start,
+                    step,
+                    until,
+                    body,
+                }
             } else {
                 parser.statement()?
             };
             exited = matches!(&statement, Statement::Exit(_));
             if exited && (depth != 1 || context != Context::Procedure) {
-                return Err(Error::new(Phase::Parser, line.location, "EXIT PROGRAM is only valid at procedure level"));
+                return Err(Error::new(
+                    Phase::Parser,
+                    line.location,
+                    "EXIT PROGRAM is only valid at procedure level",
+                ));
             }
             if matches!(&statement, Statement::Return(_)) && context != Context::Function {
-                return Err(Error::new(Phase::Parser, line.location, "RETURN is only valid inside a function"));
+                return Err(Error::new(
+                    Phase::Parser,
+                    line.location,
+                    "RETURN is only valid inside a function",
+                ));
             }
-            result.push(LocatedStatement { location: line.location, statement });
+            result.push(LocatedStatement {
+                location: line.location,
+                statement,
+            });
         }
         Ok(result)
     }
@@ -368,7 +552,11 @@ impl StatementParser {
     fn new(tokens: Vec<Token>, location: Location) -> Self {
         let mut tokens = tokens.into_iter();
         let current = tokens.next();
-        Self { tokens, current, location }
+        Self {
+            tokens,
+            current,
+            location,
+        }
     }
 
     fn error(&self, message: impl Into<String>) -> Error {
@@ -406,7 +594,11 @@ impl StatementParser {
 
     fn identifier(&mut self) -> Result<String, Error> {
         match self.advance() {
-            Some(Token::Word(name)) if valid_program_name(&name) && !reserved_function_name(&name) => Ok(name),
+            Some(Token::Word(name))
+                if valid_program_name(&name) && !reserved_function_name(&name) =>
+            {
+                Ok(name)
+            }
             _ => Err(self.error("expected a case-sensitive identifier")),
         }
     }
@@ -469,7 +661,9 @@ impl StatementParser {
                 Some(Token::Integer(value)) => Ok(Pattern::Integer(-value)),
                 _ => Err(self.error("negative pattern requires an integer literal")),
             },
-            Some(Token::OpenBracket) => Ok(Pattern::Array(self.list(Token::CloseBracket, |parser| parser.pattern(names))?)),
+            Some(Token::OpenBracket) => Ok(Pattern::Array(
+                self.list(Token::CloseBracket, |parser| parser.pattern(names))?,
+            )),
             _ => Err(self.error("expected a literal, _, $binding or array pattern")),
         }
     }
@@ -489,7 +683,11 @@ impl StatementParser {
                 self.expect(Token::Colon)?;
                 let kind = self.kind()?;
                 self.expect(Token::Equals)?;
-                Statement::Let { name, kind, value: self.expression(0)? }
+                Statement::Let {
+                    name,
+                    kind,
+                    value: self.expression(0)?,
+                }
             }
             Some(Token::Word(word)) if word == "SET" => {
                 let name = self.variable()?;
@@ -501,7 +699,11 @@ impl StatementParser {
                     None
                 };
                 self.word("TO")?;
-                Statement::Set { name, index, value: self.expression(0)? }
+                Statement::Set {
+                    name,
+                    index,
+                    value: self.expression(0)?,
+                }
             }
             Some(Token::Word(word)) if word == "DISPLAY" => Statement::Display(self.expression(0)?),
             Some(Token::Word(word)) if word == "RETURN" => Statement::Return(self.expression(0)?),
@@ -510,7 +712,11 @@ impl StatementParser {
                 self.word("WITH")?;
                 Statement::Exit(self.expression(0)?)
             }
-            _ => return Err(self.error("expected LET, SET, DISPLAY, RETURN, IF, MATCH, PERFORM or EXIT PROGRAM")),
+            _ => {
+                return Err(self.error(
+                    "expected LET, SET, DISPLAY, RETURN, IF, MATCH, PERFORM or EXIT PROGRAM",
+                ))
+            }
         };
         self.finish()?;
         Ok(statement)

@@ -1,10 +1,19 @@
 use quix::{check, run, Phase};
 
 fn program(body: &[&str]) -> String {
-    let mut lines = vec!["IDENTIFICATION DIVISION;", "PROGRAM-ID. Test;", "PROCEDURE DIVISION;"];
+    let mut lines = vec![
+        "IDENTIFICATION DIVISION;",
+        "PROGRAM-ID. Test;",
+        "PROCEDURE DIVISION;",
+    ];
     lines.extend(body);
     lines.extend(["    EXIT PROGRAM WITH 0;", "END PROGRAM Test;"]);
-    lines.iter().enumerate().map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10)).collect::<Vec<_>>().concat()
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 #[test]
@@ -47,45 +56,94 @@ fn supports_negative_patterns_and_nested_match() {
 
 #[test]
 fn non_exhaustive_match_errors_and_bindings_do_not_leak() {
-    let source = program(&["    MATCH 1 WITH;", "        | 2 => DISPLAY 2;", "    END MATCH;"]);
+    let source = program(&[
+        "    MATCH 1 WITH;",
+        "        | 2 => DISPLAY 2;",
+        "    END MATCH;",
+    ]);
     assert!(check(&source).is_ok());
     assert_eq!(run(&source).unwrap_err().phase, Phase::Runtime);
-    let source = program(&["    MATCH 1 WITH;", "        | $x => DISPLAY $x;", "    END MATCH;", "    DISPLAY $x;"]);
+    let source = program(&[
+        "    MATCH 1 WITH;",
+        "        | $x => DISPLAY $x;",
+        "    END MATCH;",
+        "    DISPLAY $x;",
+    ]);
     assert_eq!(run(&source).unwrap_err().phase, Phase::Runtime);
 }
 
 #[test]
 fn invalid_arm_syntax_and_arity() {
-    for arm in ["        | 1, 2 => DISPLAY 1;", "        | [$x, $X] => DISPLAY 1;", "        | _ => RETURN 1;", "        | _ => EXIT PROGRAM WITH 0;"] {
-        assert_eq!(check(&program(&["    MATCH 1 WITH;", arm, "    END MATCH;"])).unwrap_err().phase, Phase::Parser);
+    for arm in [
+        "        | 1, 2 => DISPLAY 1;",
+        "        | [$x, $X] => DISPLAY 1;",
+        "        | _ => RETURN 1;",
+        "        | _ => EXIT PROGRAM WITH 0;",
+    ] {
+        assert_eq!(
+            check(&program(&["    MATCH 1 WITH;", arm, "    END MATCH;"]))
+                .unwrap_err()
+                .phase,
+            Phase::Parser
+        );
     }
-    assert_eq!(check(&program(&["    MATCH 1 WITH;", "    END MATCH;"])).unwrap_err().phase, Phase::Parser);
+    assert_eq!(
+        check(&program(&["    MATCH 1 WITH;", "    END MATCH;"]))
+            .unwrap_err()
+            .phase,
+        Phase::Parser
+    );
 }
 
 #[test]
 fn functions_can_return_from_match_arms() {
     let source = [
-        "IDENTIFICATION DIVISION;", "PROGRAM-ID. Test;", "DECLARATION DIVISION;",
+        "IDENTIFICATION DIVISION;",
+        "PROGRAM-ID. Test;",
+        "DECLARATION DIVISION;",
         "  DECLARE FUNCTION f(INTEGER) RETURNS STRING;",
-        "PROCEDURE DIVISION;", "    DISPLAY f(0);", "    EXIT PROGRAM WITH 0;",
+        "PROCEDURE DIVISION;",
+        "    DISPLAY f(0);",
+        "    EXIT PROGRAM WITH 0;",
         "FUNCTION f($x : INTEGER) RETURNS STRING;",
-        "    MATCH $x WITH;", "        | 0 => RETURN \"zero\";",
-        "        | _ => RETURN \"other\";", "    END MATCH;",
-        "END FUNCTION f;", "END PROGRAM Test;",
-    ].iter().enumerate().map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10)).collect::<Vec<_>>().concat();
+        "    MATCH $x WITH;",
+        "        | 0 => RETURN \"zero\";",
+        "        | _ => RETURN \"other\";",
+        "    END MATCH;",
+        "END FUNCTION f;",
+        "END PROGRAM Test;",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10))
+    .collect::<Vec<_>>()
+    .concat();
     assert_eq!(run(&source).unwrap().output, "zero\n");
 }
 
 #[test]
 fn match_subjects_are_evaluated_once_left_to_right() {
     let source = [
-        "IDENTIFICATION DIVISION;", "PROGRAM-ID. Test;", "DECLARATION DIVISION;",
+        "IDENTIFICATION DIVISION;",
+        "PROGRAM-ID. Test;",
+        "DECLARATION DIVISION;",
         "  DECLARE FUNCTION f(INTEGER) RETURNS INTEGER;",
-        "PROCEDURE DIVISION;", "    MATCH f(1), f(2) WITH;",
-        "        | 0, _ => DISPLAY 0;", "        | _, 2 => DISPLAY 3;",
-        "    END MATCH;", "    EXIT PROGRAM WITH 0;",
+        "PROCEDURE DIVISION;",
+        "    MATCH f(1), f(2) WITH;",
+        "        | 0, _ => DISPLAY 0;",
+        "        | _, 2 => DISPLAY 3;",
+        "    END MATCH;",
+        "    EXIT PROGRAM WITH 0;",
         "FUNCTION f($x : INTEGER) RETURNS INTEGER;",
-        "    DISPLAY $x;", "    RETURN $x;", "END FUNCTION f;", "END PROGRAM Test;",
-    ].iter().enumerate().map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10)).collect::<Vec<_>>().concat();
+        "    DISPLAY $x;",
+        "    RETURN $x;",
+        "END FUNCTION f;",
+        "END PROGRAM Test;",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, line)| format!("{:06} {line}\n", (i + 1) * 10))
+    .collect::<Vec<_>>()
+    .concat();
     assert_eq!(run(&source).unwrap().output, "1\n2\n3\n");
 }

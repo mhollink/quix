@@ -15,9 +15,13 @@ pub(crate) fn link(
         let header_name = format!("{}.qxh", import.name);
         let module_name = format!("{}.qxm", import.name);
         let mut read = |filename: &str| {
-            load(filename).map_err(|message| Error::new(
-                Phase::Link, import.location, format!("cannot load {filename}: {message}"),
-            ))
+            load(filename).map_err(|message| {
+                Error::new(
+                    Phase::Link,
+                    import.location,
+                    format!("cannot load {filename}: {message}"),
+                )
+            })
         };
         let header = read(&header_name)?;
         let implementation = read(&module_name)?;

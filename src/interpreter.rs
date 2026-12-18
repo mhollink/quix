@@ -1,11 +1,13 @@
 //! A tree-walking interpreter executes AST nodes directly. Only the CLI deals
 //! with terminal I/O; output is collected here so a program is easy to test.
 
-use crate::ast::{Expr, Function, LocatedStatement, MatchArm, Operator, Pattern, Program, Statement, Truth};
+use crate::ast::{
+    Expr, Function, LocatedStatement, MatchArm, Operator, Pattern, Program, Statement, Truth,
+};
 use crate::environment::{require_type, runtime, Environment};
-use std::collections::BTreeMap;
 use crate::error::{Error, Location};
 use crate::value::Value;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Execution {
@@ -23,11 +25,24 @@ pub(crate) fn execute(program: &Program) -> Result<Execution, Error> {
     };
     let exit_code = match interpreter.block(&program.statements)? {
         Flow::Exit(code) => code,
-        _ => return Err(runtime(program.statements.last().map(|line| line.location).unwrap_or(Location {
-            physical_line: 1, line_number: None,
-        }), "program terminated without EXIT PROGRAM")),
+        _ => {
+            return Err(runtime(
+                program
+                    .statements
+                    .last()
+                    .map(|line| line.location)
+                    .unwrap_or(Location {
+                        physical_line: 1,
+                        line_number: None,
+                    }),
+                "program terminated without EXIT PROGRAM",
+            ))
+        }
     };
-    Ok(Execution { output: interpreter.output, exit_code })
+    Ok(Execution {
+        output: interpreter.output,
+        exit_code,
+    })
 }
 
 /// A statement block can fall through, return a function value or exit the
@@ -74,13 +89,25 @@ impl Interpreter<'_> {
                 }
                 Statement::Exit(expr) => {
                     let code = self.evaluate(expr, location)?.integer(location)?;
-                    return Ok(Flow::Exit(u8::try_from(code).map_err(|_| runtime(location, "exit code must be between 0 and 255"))?));
+                    return Ok(Flow::Exit(u8::try_from(code).map_err(|_| {
+                        runtime(location, "exit code must be between 0 and 255")
+                    })?));
                 }
-                Statement::Return(expr) => return Ok(Flow::Return(self.evaluate(expr, location)?, location)),
-                Statement::If { condition, then_body, else_body } => {
-                    let body = if self.evaluate(condition, location)?.condition(location)? { then_body } else { else_body };
+                Statement::Return(expr) => {
+                    return Ok(Flow::Return(self.evaluate(expr, location)?, location))
+                }
+                Statement::If {
+                    condition,
+                    then_body,
+                    else_body,
+                } => {
+                    let body = if self.evaluate(condition, location)?.condition(location)? {
+                        then_body
+                    } else {
+                        else_body
+                    };
                     match self.scoped(body)? {
-                        Flow::Continue => {},
+                        Flow::Continue => {}
                         flow => return Ok(flow),
                     }
                 }
@@ -90,27 +117,40 @@ impl Interpreter<'_> {
                         values.push(self.evaluate(subject, location)?);
                     }
                     match self.match_values(&values, arms, location)? {
-                        Flow::Continue => {},
+                        Flow::Continue => {}
                         flow => return Ok(flow),
                     }
                 }
-                Statement::Perform { variable, start, step, until, body } => {
+                Statement::Perform {
+                    variable,
+                    start,
+                    step,
+                    until,
+                    body,
+                } => {
                     let start = self.evaluate(start, location)?.integer(location)?;
                     let step = self.evaluate(step, location)?.integer(location)?;
                     if step == 0 {
                         return Err(runtime(location, "PERFORM step cannot be zero"));
                     }
-                    self.environment.set(variable, Value::Integer(start), location)?;
+                    self.environment
+                        .set(variable, Value::Integer(start), location)?;
                     // Test the condition before the body, even on the first
                     // iteration; evaluate the step expression only once.
                     while !self.evaluate(until, location)?.condition(location)? {
                         match self.scoped(body)? {
-                            Flow::Continue => {},
+                            Flow::Continue => {}
                             flow => return Ok(flow),
                         }
-                        let current = self.environment.get(variable, location)?.integer(location)?;
-                        let next = current.checked_add(step).ok_or_else(|| runtime(location, "loop counter overflow"))?;
-                        self.environment.set(variable, Value::Integer(next), location)?;
+                        let current = self
+                            .environment
+                            .get(variable, location)?
+                            .integer(location)?;
+                        let next = current
+                            .checked_add(step)
+                            .ok_or_else(|| runtime(location, "loop counter overflow"))?;
+                        self.environment
+                            .set(variable, Value::Integer(next), location)?;
                     }
                 }
             }
@@ -126,18 +166,29 @@ impl Interpreter<'_> {
         result
     }
 
-    fn match_values(&mut self, values: &[Value], arms: &[MatchArm], location: Location) -> Result<Flow, Error> {
+    fn match_values(
+        &mut self,
+        values: &[Value],
+        arms: &[MatchArm],
+        location: Location,
+    ) -> Result<Flow, Error> {
         for arm in arms {
             let mut bindings = Vec::new();
             // Bindings are staged locally. A partially matching arm must
             // not introduce variables into the environment of the next arm.
-            if !arm.patterns.iter().zip(values).all(|(pattern, value)| matches_pattern(pattern, value, &mut bindings)) {
+            if !arm
+                .patterns
+                .iter()
+                .zip(values)
+                .all(|(pattern, value)| matches_pattern(pattern, value, &mut bindings))
+            {
                 continue;
             }
             self.environment.push();
             let result = (|| {
                 for (name, value) in bindings {
-                    self.environment.declare(&name, &value.kind(), value, arm.location)?;
+                    self.environment
+                        .declare(&name, &value.kind(), value, arm.location)?;
                 }
                 self.block(&arm.body)
             })();
@@ -164,13 +215,21 @@ impl Interpreter<'_> {
         } else {
             name.to_owned()
         };
-        let function = functions.get(&qualified).ok_or_else(|| runtime(location, format!("undefined function {qualified}")))?;
+        let function = functions
+            .get(&qualified)
+            .ok_or_else(|| runtime(location, format!("undefined function {qualified}")))?;
         if values.len() != function.parameters.len() {
-            return Err(runtime(location, format!("wrong number of arguments for {name}")));
+            return Err(runtime(
+                location,
+                format!("wrong number of arguments for {name}"),
+            ));
         }
         // Limit recursion explicitly rather than risking a Rust stack overflow.
         if self.call_depth >= 64 {
-            return Err(runtime(location, "maximum function call depth (64) exceeded"));
+            return Err(runtime(
+                location,
+                "maximum function call depth (64) exceeded",
+            ));
         }
         let mut frame = Environment::new();
         for (parameter, value) in function.parameters.iter().zip(values) {
@@ -212,7 +271,10 @@ impl Interpreter<'_> {
                     require_type(element, &value, location)?;
                     values.push(value);
                 }
-                Ok(Value::Array { element: element.clone(), items: values })
+                Ok(Value::Array {
+                    element: element.clone(),
+                    items: values,
+                })
             }
             Expr::Index(value, index) => {
                 let value = self.evaluate(value, location)?;
@@ -229,8 +291,12 @@ impl Interpreter<'_> {
                 }
                 self.call(name, values, location)
             }
-            Expr::Negate(expr) => self.evaluate(expr, location)?.integer(location)?
-                .checked_neg().map(Value::Integer).ok_or_else(|| runtime(location, "integer overflow")),
+            Expr::Negate(expr) => self
+                .evaluate(expr, location)?
+                .integer(location)?
+                .checked_neg()
+                .map(Value::Integer)
+                .ok_or_else(|| runtime(location, "integer overflow")),
             Expr::Binary(left, operator, right) => {
                 let left = self.evaluate(left, location)?;
                 let right = self.evaluate(right, location)?;
@@ -253,7 +319,11 @@ fn matches_pattern(pattern: &Pattern, value: &Value, bindings: &mut Vec<(String,
         (Pattern::String(expected), Value::String(actual)) => expected == actual,
         (Pattern::Boolean(expected), Value::Boolean(actual)) => expected == actual,
         (Pattern::Array(patterns), Value::Array { items, .. }) => {
-            patterns.len() == items.len() && patterns.iter().zip(items).all(|(pattern, item)| matches_pattern(pattern, item, bindings))
+            patterns.len() == items.len()
+                && patterns
+                    .iter()
+                    .zip(items)
+                    .all(|(pattern, item)| matches_pattern(pattern, item, bindings))
         }
         _ => false,
     }
@@ -265,14 +335,23 @@ fn boolean(value: bool) -> Value {
 
 /// Centralize operator semantics so every expression uses the same checked
 /// arithmetic and type rules, rather than depending on Rust's build mode.
-fn binary(left: Value, operator: Operator, right: Value, location: Location) -> Result<Value, Error> {
+fn binary(
+    left: Value,
+    operator: Operator,
+    right: Value,
+    location: Location,
+) -> Result<Value, Error> {
     match operator {
         Operator::Concat => Ok(Value::String(format!("{left}{right}"))),
         Operator::Equal | Operator::NotEqual => {
             if left.kind() != right.kind() {
                 return Err(runtime(location, "equality requires matching types"));
             }
-            Ok(boolean(if operator == Operator::Equal { left == right } else { left != right }))
+            Ok(boolean(if operator == Operator::Equal {
+                left == right
+            } else {
+                left != right
+            }))
         }
         operator => {
             let left = left.integer(location)?;
@@ -281,9 +360,13 @@ fn binary(left: Value, operator: Operator, right: Value, location: Location) -> 
                 Operator::Add => left.checked_add(right),
                 Operator::Subtract => left.checked_sub(right),
                 Operator::Multiply => left.checked_mul(right),
-                Operator::Divide if right == 0 => return Err(runtime(location, "division by zero")),
+                Operator::Divide if right == 0 => {
+                    return Err(runtime(location, "division by zero"))
+                }
                 Operator::Divide => left.checked_div(right),
-                Operator::Modulo if right == 0 => return Err(runtime(location, "remainder by zero")),
+                Operator::Modulo if right == 0 => {
+                    return Err(runtime(location, "remainder by zero"))
+                }
                 Operator::Modulo => left.checked_rem(right),
                 Operator::Less => return Ok(boolean(left < right)),
                 Operator::LessEqual => return Ok(boolean(left <= right)),
@@ -291,7 +374,9 @@ fn binary(left: Value, operator: Operator, right: Value, location: Location) -> 
                 Operator::GreaterEqual => return Ok(boolean(left >= right)),
                 _ => unreachable!("non-integer operators handled above"),
             };
-            result.map(Value::Integer).ok_or_else(|| runtime(location, "integer overflow"))
+            result
+                .map(Value::Integer)
+                .ok_or_else(|| runtime(location, "integer overflow"))
         }
     }
 }

@@ -60,7 +60,11 @@ pub(crate) enum Statement {
         kind: Type,
         value: Expr,
     },
-    Set { name: String, index: Option<Expr>, value: Expr },
+    Set {
+        name: String,
+        index: Option<Expr>,
+        value: Expr,
+    },
     Display(Expr),
     Exit(Expr),
     Return(Expr),
@@ -69,7 +73,10 @@ pub(crate) enum Statement {
         then_body: Vec<LocatedStatement>,
         else_body: Vec<LocatedStatement>,
     },
-    Match { subjects: Vec<Expr>, arms: Vec<MatchArm> },
+    Match {
+        subjects: Vec<Expr>,
+        arms: Vec<MatchArm>,
+    },
     Perform {
         variable: String,
         start: Expr,

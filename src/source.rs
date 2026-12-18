@@ -53,7 +53,10 @@ pub(crate) fn read(source: &str) -> Result<Vec<SourceLine<'_>>, Error> {
                 )
             })?
         };
-        result.push(SourceLine { location, body: without_comment(body) });
+        result.push(SourceLine {
+            location,
+            body: without_comment(body),
+        });
     }
 
     if !source.is_empty() && !source.ends_with('\n') {
@@ -68,7 +71,6 @@ pub(crate) fn read(source: &str) -> Result<Vec<SourceLine<'_>>, Error> {
     }
     Ok(result)
 }
-
 
 /// Strip a slash-slash comment only outside string literals. Doing this
 /// after physical layout validation ensures comments cannot bypass the 72

@@ -66,8 +66,8 @@ interest in either. You probably should learn how to type `×` and `÷`.
 | COBOL              | Divisions, verbose declarations and a fixed 72-character line limit   |
 | BASIC              | Mandatory, strictly increasing six-digit line numbers                 |
 | PHP                | Dollar-prefixed variables and period-based concatenation              |
-| C++                | Compulsory semicolons, separate headers and future pointers               |
-| F#                 | Significant indentation and pattern matching                 |
+| C++                | Compulsory semicolons, separate headers and future pointers           |
+| F#                 | Significant indentation and pattern matching                          |
 | Mathematics        | Actual multiplication and division symbols                            |
 | Bureaucracy        | Mandatory explicit program exit and closing declaration               |
 | Chaos              | Case-insensitive variables, case-sensitive keywords and program names |
