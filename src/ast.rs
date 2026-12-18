@@ -5,11 +5,12 @@
 use crate::error::Location;
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Type {
     Integer,
     String,
     Boolean,
+    Array(Box<Type>),
 }
 
 /// Unlike Rust's bool, Quix admits uncertainty as a first-class value.
@@ -43,6 +44,9 @@ pub(crate) enum Expr {
     Boolean(Truth),
     Variable(String),
     Call { name: String, arguments: Vec<Expr> },
+    Array { element: Type, items: Vec<Expr> },
+    Index(Box<Expr>, Box<Expr>),
+    Length(Box<Expr>),
     // Box gives recursive expressions a finite size. Without this indirection,
     // Rust could not determine how much memory an Expr occupies.
     Negate(Box<Expr>),
@@ -56,7 +60,7 @@ pub(crate) enum Statement {
         kind: Type,
         value: Expr,
     },
-    Set { name: String, value: Expr },
+    Set { name: String, index: Option<Expr>, value: Expr },
     Display(Expr),
     Exit(Expr),
     Return(Expr),
@@ -112,8 +116,8 @@ pub(crate) struct Function {
 impl Function {
     pub(crate) fn signature(&self) -> Signature {
         Signature {
-            parameters: self.parameters.iter().map(|p| p.kind).collect(),
-            result: self.result,
+            parameters: self.parameters.iter().map(|p| p.kind.clone()).collect(),
+            result: self.result.clone(),
         }
     }
 }

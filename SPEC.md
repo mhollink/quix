@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.3.0
+**Revision:** 0.4.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -47,7 +47,8 @@ identification = "IDENTIFICATION DIVISION;" ;
 program_id     = "PROGRAM-ID. ", identifier, ";" ;
 procedure      = "PROCEDURE DIVISION;" ;
 declaration    = "LET", variable, ":", type, "=", expression, ";" ;
-assignment     = "SET", variable, "TO", expression, ";" ;
+assignment     = "SET", variable, [ "[", expression, "]" ],
+                 "TO", expression, ";" ;
 display        = "DISPLAY", expression, ";" ;
 if             = "IF", expression, "THEN;", block,
                  [ "OTHERWISE;", block ], "END IF;" ;
@@ -56,7 +57,7 @@ perform        = "PERFORM VARYING", variable, "FROM", expression,
                  block, "END PERFORM;" ;
 exit           = "EXIT PROGRAM WITH", expression, ";" ;
 end            = "END PROGRAM ", identifier, ";" ;
-type           = "INTEGER" | "STRING" | "BOOLEAN" ;
+type           = "INTEGER" | "STRING" | "BOOLEAN" | "ARRAY OF", type ;
 ```
 
 Header and closing lines must match their exact spelling and spacing with no
@@ -85,6 +86,7 @@ after the procedure's EXIT and before END PROGRAM.
 | INTEGER | Signed 64-bit integer |
 | STRING | UTF-8 text |
 | BOOLEAN | YES, NO, PERHAPS |
+| ARRAY OF type | Homogeneous, fixed-length sequence of values |
 
 An unsigned integer literal consists of one or more ASCII digits and must
 fit in a signed 64-bit integer. Negative values are expressed with unary
@@ -103,15 +105,28 @@ SET updates the nearest visible binding. Initializers and assignments must
 match the declared type exactly. Each selected branch and each loop iteration
 gets a fresh scope; all variables declared there disappear on leaving it.
 
+Arrays have an explicit element type and may be empty or nested. An array
+literal uses `[type: expression, expression]`, including `[INTEGER:]` for an
+empty integer array. All elements must exactly match the specified type.
+Arrays and strings have value semantics: LET, SET, argument passing and return
+values do not alias another variable. An array's length cannot be changed in
+place, but a binding may be assigned a same-type array of a different length.
+
+SET permits one array index on its left side, e.g. `SET $a[0] TO 42;`.
+Nested indexing is permitted when reading but not in an assignment target.
+Indexed string assignment is forbidden; SET may replace a complete string.
+
 ## 4. Expressions
 
 An expression is an integer literal, string literal, Boolean literal, variable, unary minus,
-parenthesized expression, function call or binary operation.
+parenthesized expression, function call, array literal, indexed expression,
+LENGTH call or binary operation.
 A call is a case-sensitive identifier followed by a parenthesized,
 comma-separated argument list. An empty list is permitted.
 
 | Precedence (high to low) | Operators | Operand types |
 | --- | --- | --- |
+| 6 | Postfix `[index]` | ARRAY or STRING, INTEGER |
 | 5 | Unary `-` | INTEGER |
 | 4 | `×`, `÷`, `%` | INTEGER, INTEGER |
 | 3 | `+`, `-` | INTEGER, INTEGER |
@@ -121,6 +136,15 @@ comma-separated argument list. An empty list is permitted.
 
 Binary operators of equal precedence associate left to right. Unary minus
 associates to the right. Parentheses override precedence.
+
+Postfix indexing binds tighter than unary minus. Arrays use zero-based
+indices; strings use one-based Unicode scalar indices. A string index
+returns a STRING of one Unicode scalar. Both forms reject negative or
+out-of-range indices and noninteger indices. LENGTH accepts one array or
+string and returns its element count or Unicode scalar count as an INTEGER.
+LENGTH is reserved as a function name. Arrays display as bracketed, comma-
+separated values and compare structurally with arrays of the same element
+type. Concatenation uses the same printable representation.
 
 Integer arithmetic is checked; overflow, division by zero and remainder by
 zero produce runtime errors. Division truncates toward zero. Remainder
@@ -188,5 +212,5 @@ arguments return 2. File-reading or output errors return 1.
 
 ## 7. Out of scope
 
-Arrays, modules, comments, pointers, general static semantic analysis and
-native code generation are not part of revision 0.3.0.
+Modules, comments, pointers, general static semantic analysis and native
+code generation are not part of revision 0.4.0.

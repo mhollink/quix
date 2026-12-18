@@ -11,6 +11,7 @@ pub(crate) enum Value {
     Integer(i64),
     String(String),
     Boolean(Truth),
+    Array { element: Type, items: Vec<Value> },
 }
 
 impl Value {
@@ -19,6 +20,7 @@ impl Value {
             Self::Integer(_) => Type::Integer,
             Self::String(_) => Type::String,
             Self::Boolean(_) => Type::Boolean,
+            Self::Array { element, .. } => Type::Array(Box::new(element.clone())),
         }
     }
 
@@ -27,6 +29,33 @@ impl Value {
             Self::Integer(value) => Ok(value),
             _ => Err(runtime(location, "expected an integer")),
         }
+    }
+
+    pub(crate) fn index(&self, index: i64, location: Location) -> Result<Value, Error> {
+        match self {
+            Self::Array { items, .. } => {
+                let index = usize::try_from(index).map_err(|_| runtime(location, "array index out of bounds"))?;
+                items.get(index).cloned().ok_or_else(|| runtime(location, "array index out of bounds"))
+            }
+            Self::String(value) => {
+                // In Quix, arrays count from 0, but strings count from 1.
+                // Rust's chars iterator prevents splitting a UTF-8 character.
+                let offset = index.checked_sub(1).and_then(|i| usize::try_from(i).ok())
+                    .ok_or_else(|| runtime(location, "string index out of bounds (one-based)"))?;
+                value.chars().nth(offset).map(|c| Value::String(c.to_string()))
+                    .ok_or_else(|| runtime(location, "string index out of bounds (one-based)"))
+            }
+            _ => Err(runtime(location, "only arrays and strings can be indexed")),
+        }
+    }
+
+    pub(crate) fn length(&self, location: Location) -> Result<Value, Error> {
+        let length = match self {
+            Self::Array { items, .. } => items.len(),
+            Self::String(value) => value.chars().count(),
+            _ => return Err(runtime(location, "LENGTH requires an array or string")),
+        };
+        i64::try_from(length).map(Value::Integer).map_err(|_| runtime(location, "length exceeds INTEGER range"))
     }
 
     /// PERHAPS is a valid value, but not permission to guess which branch runs.
@@ -48,6 +77,14 @@ impl fmt::Display for Value {
             Self::Boolean(Truth::Yes) => write!(f, "YES"),
             Self::Boolean(Truth::No) => write!(f, "NO"),
             Self::Boolean(Truth::Perhaps) => write!(f, "PERHAPS"),
+            Self::Array { items, .. } => {
+                write!(f, "[")?;
+                for (index, item) in items.iter().enumerate() {
+                    if index != 0 { write!(f, ", ")?; }
+                    write!(f, "{item}")?;
+                }
+                write!(f, "]")
+            }
         }
     }
 }

@@ -53,9 +53,17 @@ impl Interpreter<'_> {
                     let value = self.evaluate(value, location)?;
                     self.environment.declare(name, kind, value, location)?;
                 }
-                Statement::Set { name, value } => {
+                Statement::Set { name, index, value } => {
+                    let index = match index {
+                        Some(index) => Some(self.evaluate(index, location)?.integer(location)?),
+                        None => None,
+                    };
                     let value = self.evaluate(value, location)?;
-                    self.environment.set(name, value, location)?;
+                    if let Some(index) = index {
+                        self.environment.set_index(name, index, value, location)?;
+                    } else {
+                        self.environment.set(name, value, location)?;
+                    }
                 }
                 Statement::Display(expr) => {
                     let value = self.evaluate(expr, location)?;
@@ -144,6 +152,21 @@ impl Interpreter<'_> {
             Expr::String(value) => Ok(Value::String(value.clone())),
             Expr::Boolean(value) => Ok(Value::Boolean(*value)),
             Expr::Variable(name) => self.environment.get(name, location),
+            Expr::Array { element, items } => {
+                let mut values = Vec::new();
+                for item in items {
+                    let value = self.evaluate(item, location)?;
+                    require_type(element, &value, location)?;
+                    values.push(value);
+                }
+                Ok(Value::Array { element: element.clone(), items: values })
+            }
+            Expr::Index(value, index) => {
+                let value = self.evaluate(value, location)?;
+                let index = self.evaluate(index, location)?.integer(location)?;
+                value.index(index, location)
+            }
+            Expr::Length(value) => self.evaluate(value, location)?.length(location),
             Expr::Call { name, arguments } => {
                 let mut values = Vec::new();
                 // Evaluate arguments in the caller, left to right, before

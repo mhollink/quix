@@ -129,7 +129,7 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.3.0
+## Current status: v0.4.0
 
 Quix now supports mutable typed variables, three-valued Booleans, nested
 conditionals and COBOL-style loops. The original programs still work.
@@ -180,6 +180,26 @@ Quix insists that every function be declared before it can be defined:
 Declaration division uses **two** indentation spaces, naturally.
 Run `cargo run -- run examples/factorial.qx` for the recursive factorial example.
 
+### Collections with incompatible indexing
+
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. Collections;
+000030 PROCEDURE DIVISION;
+000040     LET $items : ARRAY OF INTEGER = [INTEGER: 10, 20, 30];
+000050     LET $word : STRING = "Quix";
+000060     SET $items[0] TO 99;
+000070     DISPLAY $items[0];
+000080     DISPLAY $word[1];
+000090     DISPLAY LENGTH($items);
+000100     EXIT PROGRAM WITH 0;
+000110 END PROGRAM Collections;
+```
+
+Arrays start at zero. Strings start at one. Both use square brackets.
+Naturally, an empty array requires an explicit element type.
+Run `cargo run -- run examples/collections.qx`.
+
 See [SPEC.md](SPEC.md) for precise behavior.
 
 ### Future sources of suffering
@@ -187,7 +207,7 @@ See [SPEC.md](SPEC.md) for precise behavior.
 - [x] COBOL-style verbose loop syntax.
 - [x] A third Boolean value: `PERHAPS`.
 - [x] Declaration division and forward function declarations.
-- [ ] Zero-based arrays, one-based string indexing.
+- [x] Zero-based arrays, one-based string indexing.
 - [ ] F#-style pattern matching with `END MATCH`.
 - [ ] Separate header files and modules.
 - [ ] Reserve `*` for pointers and `/` for comments.

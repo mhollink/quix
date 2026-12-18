@@ -286,7 +286,7 @@ impl StatementParser {
 
     fn identifier(&mut self) -> Result<String, Error> {
         match self.advance() {
-            Some(Token::Word(name)) if valid_program_name(&name) && !matches!(name.as_str(), "YES" | "NO" | "PERHAPS") => Ok(name),
+            Some(Token::Word(name)) if valid_program_name(&name) && !matches!(name.as_str(), "YES" | "NO" | "PERHAPS" | "LENGTH") => Ok(name),
             _ => Err(self.error("expected a case-sensitive identifier")),
         }
     }
@@ -323,7 +323,11 @@ impl StatementParser {
             Some(Token::Word(word)) if word == "INTEGER" => Ok(Type::Integer),
             Some(Token::Word(word)) if word == "STRING" => Ok(Type::String),
             Some(Token::Word(word)) if word == "BOOLEAN" => Ok(Type::Boolean),
-            _ => Err(self.error("expected INTEGER, STRING or BOOLEAN")),
+            Some(Token::Word(word)) if word == "ARRAY" => {
+                self.word("OF")?;
+                Ok(Type::Array(Box::new(self.kind()?)))
+            }
+            _ => Err(self.error("expected INTEGER, STRING, BOOLEAN or ARRAY OF type")),
         }
     }
 
@@ -346,8 +350,15 @@ impl StatementParser {
             }
             Some(Token::Word(word)) if word == "SET" => {
                 let name = self.variable()?;
+                let index = if self.take(&Token::OpenBracket) {
+                    let index = self.expression(0)?;
+                    self.expect(Token::CloseBracket)?;
+                    Some(index)
+                } else {
+                    None
+                };
                 self.word("TO")?;
-                Statement::Set { name, value: self.expression(0)? }
+                Statement::Set { name, index, value: self.expression(0)? }
             }
             Some(Token::Word(word)) if word == "DISPLAY" => Statement::Display(self.expression(0)?),
             Some(Token::Word(word)) if word == "RETURN" => Statement::Return(self.expression(0)?),
@@ -373,6 +384,18 @@ impl StatementParser {
             Some(Token::Word(word)) if word == "YES" => Expr::Boolean(Truth::Yes),
             Some(Token::Word(word)) if word == "NO" => Expr::Boolean(Truth::No),
             Some(Token::Word(word)) if word == "PERHAPS" => Expr::Boolean(Truth::Perhaps),
+            Some(Token::Word(word)) if word == "LENGTH" => {
+                self.expect(Token::OpenParen)?;
+                let expression = self.expression(0)?;
+                self.expect(Token::CloseParen)?;
+                Expr::Length(Box::new(expression))
+            }
+            Some(Token::OpenBracket) => {
+                let element = self.kind()?;
+                self.expect(Token::Colon)?;
+                let items = self.list(Token::CloseBracket, |parser| parser.expression(0))?;
+                Expr::Array { element, items }
+            }
             Some(Token::Word(name)) if valid_program_name(&name) => {
                 self.expect(Token::OpenParen)?;
                 let arguments = self.list(Token::CloseParen, |parser| parser.expression(0))?;
@@ -386,6 +409,13 @@ impl StatementParser {
             }
             other => return Err(self.error(format!("expected an expression, found {other:?}"))),
         };
+        // Indexing is a postfix expression and binds more tightly than
+        // every binary operator. Repetition permits indexing nested arrays.
+        while self.take(&Token::OpenBracket) {
+            let index = self.expression(0)?;
+            self.expect(Token::CloseBracket)?;
+            left = Expr::Index(Box::new(left), Box::new(index));
+        }
         while let Some((mut operator, precedence)) = self.infix() {
             if precedence < minimum {
                 break;

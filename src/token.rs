@@ -24,4 +24,6 @@ pub(crate) enum Token {
     Semicolon,
     OpenParen,
     CloseParen,
+    OpenBracket,
+    CloseBracket,
 }
