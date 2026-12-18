@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.6.0
+**Revision:** 0.7.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -38,12 +38,13 @@ include   = "INCLUDE", string, ";" ;
 declaration_division = "DECLARATION DIVISION;", { prototype } ;
 prototype = "DECLARE FUNCTION", identifier, "(", [ types ], ")",
             "RETURNS", type, ";" ;
-types     = type, { ",", type } ;
+types     = parameter_type, { ",", parameter_type } ;
 function  = "FUNCTION", identifier, "(", [ parameters ], ")",
             "RETURNS", type, ";", function_block,
             "END FUNCTION ", identifier, ";" ;
 parameters = parameter, { ",", parameter } ;
-parameter = variable, ":", type ;
+parameter = variable, ":", parameter_type ;
+parameter_type = type, [ "BY", ( "VALUE" | "REFERENCE" | "REF" ) ] ;
 function_block = { declaration | assignment | display | if | perform | match |
                    return } ;
 return = "RETURN", expression, ";" ;
@@ -52,8 +53,9 @@ identification = "IDENTIFICATION DIVISION;" ;
 program_id     = "PROGRAM-ID. ", identifier, ";" ;
 procedure      = "PROCEDURE DIVISION;" ;
 declaration    = "LET", variable, ":", type, "=", expression, ";" ;
-assignment     = "SET", variable, [ "[", expression, "]" ],
-                 "TO", expression, ";" ;
+assignment     = "SET", target, "TO", expression, ";" ;
+target         = place, [ "[", expression, "]" ] ;
+place          = variable | "*", expression | "(", place, ")" ;
 display        = "DISPLAY", expression, ";" ;
 if             = "IF", expression, "THEN;", block,
                  [ "OTHERWISE;", block ], "END IF;" ;
@@ -69,7 +71,8 @@ pattern        = "_" | variable | integer | "-" , integer | string |
                  "[", [ pattern, { ",", pattern } ], "]" ;
 exit           = "EXIT PROGRAM WITH", expression, ";" ;
 end            = "END PROGRAM ", identifier, ";" ;
-type           = "INTEGER" | "STRING" | "BOOLEAN" | "ARRAY OF", type ;
+type           = "INTEGER" | "STRING" | "BOOLEAN" | "ARRAY OF", type |
+                 "POINTER TO", type ;
 ```
 
 Header and closing lines must match their exact spelling and spacing with no
@@ -99,6 +102,7 @@ after the procedure's EXIT and before END PROGRAM.
 | STRING        | UTF-8 text                                   |
 | BOOLEAN       | YES, NO, PERHAPS                             |
 | ARRAY OF type | Homogeneous, fixed-length sequence of values |
+| POINTER TO type | Typed non-owning reference to a binding, or typed null |
 
 An unsigned integer literal consists of one or more ASCII digits and must
 fit in a signed 64-bit integer. Negative values are expressed with unary
@@ -121,34 +125,38 @@ gets a fresh scope; all variables declared there disappear on leaving it.
 Arrays have an explicit element type and may be empty or nested. An array
 literal uses `[type: expression, expression]`, including `[INTEGER:]` for an
 empty integer array. All elements must exactly match the specified type.
-Arrays and strings have value semantics: LET, SET, argument passing and return
-values do not alias another variable. An array's length cannot be changed in
+Ordinary LET, SET and return values copy strings and arrays. Function parameter
+passing has separate rules below. A copied pointer still denotes the same
+binding; an array containing pointers copies the pointer values, not their
+targets. An array's length cannot be changed in
 place, but a binding may be assigned a same-type array of a different length.
 
-SET permits one array index on its left side, e.g. `SET $a[0] TO 42;`.
-Nested indexing is permitted when reading but not in an assignment target.
+SET permits one array index on a variable or a dereferenced pointer on its
+left side, e.g. `SET $a[0] TO 42;` or `SET (*$p)[0] TO 42;`. Nested
+indexing is permitted when reading but not in an assignment target. The target
+binding and its index are evaluated before the assigned expression.
 Indexed string assignment is forbidden; SET may replace a complete string.
 
 ## 4. Expressions
 
 An expression is an integer literal, string literal, Boolean literal, variable, unary minus,
 parenthesized expression, function call, array literal, indexed expression,
-LENGTH call or binary operation.
+LENGTH call, typed NULL, address-of, dereference or binary operation.
 A call is a case-sensitive identifier, optionally qualified as Module::name,
 followed by a parenthesized, comma-separated argument list. An empty list is permitted.
 
 | Precedence (high to low) | Operators                                    | Operand types            |
 |--------------------------|----------------------------------------------|--------------------------|
 | 6                        | Postfix `[index]`                            | ARRAY or STRING, INTEGER |
-| 5                        | Unary `-`                                    | INTEGER                  |
+| 5 | Unary `-`, `&`, `*` | INTEGER, addressable place, POINTER respectively |
 | 4                        | `×`, `÷`, `%`                                | INTEGER, INTEGER         |
 | 3                        | `+`, `-`                                     | INTEGER, INTEGER         |
 | 2                        | `.`                                          | Any supported pair       |
 | 1                        | `==`, `!=`, `IS EQUAL TO`, `IS NOT EQUAL TO` | Same type                |
 | 1                        | `<`, `<=`, `>`, `>=`                         | INTEGER, INTEGER         |
 
-Binary operators of equal precedence associate left to right. Unary minus
-associates to the right. Parentheses override precedence.
+Binary operators of equal precedence associate left to right. Unary operators
+associate to the right. Parentheses override precedence.
 
 Postfix indexing binds tighter than unary minus. Arrays use zero-based
 indices; strings use one-based Unicode scalar indices. A string index
@@ -168,7 +176,30 @@ values and returns YES or NO (even PERHAPS equals itself). Ordered comparisons
 are integer-only. No other implicit type conversion takes place.
 
 ASCII asterisk and single slash are not legal arithmetic operators. Asterisk
-is reserved for future pointers; slash-slash begins a comment.
+is the prefix pointer dereference operator; slash-slash begins a comment.
+
+### Pointer semantics
+
+`POINTER TO type` declares a typed pointer; its pointed-to type may itself be
+an array or pointer. `&$x` takes the address of a declared variable. More
+generally the address-of operator accepts an addressable place: a variable or
+a dereference (including parentheses around either). Array elements are not
+independently addressable. `&$array[0]` is invalid.
+
+`*$p` reads a pointer's target; `SET *$p TO expr;` mutates the same binding.
+Dereference and address-of share unary-minus precedence, below postfix
+indexing, so `(*$p)[0]` indexes the array pointed to by p. `NULL(INTEGER)`
+creates a typed null pointer; NULL requires the exact pointed-to type.
+Pointer assignment and mutation obey exact type compatibility.
+
+A pointer does not extend the lifetime of a variable. After the variable's
+scope or function frame loses all owning aliases, its pointers are dangling.
+Null and dangling pointers can be stored, copied, compared and displayed,
+but cannot be dereferenced. Copies compare by target identity and pointee
+type (typed nulls of the same type compare equal; dangling identity remains
+stable). Printing a pointer produces POINTER, DANGLING or NULL, never a host
+address. Pointer arithmetic, raw integer addresses, manual allocation and
+release are absent; all pointer errors are checked runtime errors.
 
 ## 5. Execution
 
@@ -199,14 +230,37 @@ evaluate statements or perform a separate semantic/type-check pass.
 ### Functions and recursion
 
 Each declared function must have exactly one definition. The parser rejects
-duplicate declarations/definitions, mismatched names, parameter types,
+duplicate declarations/definitions, mismatched names, parameter types and passing modes,
 return type and duplicate parameter variables. Parameter names are not part
 of the prototype. Variables are ASCII case-insensitive; function names are
-case-sensitive. YES, NO and PERHAPS are reserved and cannot be function names.
+case-sensitive. YES, NO, PERHAPS, LENGTH and NULL are reserved and cannot be function names.
 
-Arguments evaluate left to right in the caller, then bind by value in a
-fresh invocation scope. Functions cannot access caller or procedure
-variables. DISPLAY shares the program output buffer. RETURN can occur anywhere
+Arguments resolve or evaluate left to right in the caller, after checking
+the function name, arity and call depth. They then bind in a fresh invocation
+scope. Functions cannot directly access caller or procedure variables, but
+reference arguments and pointers intentionally allow access to shared storage.
+
+| Type | Default passing mode |
+| --- | --- |
+| INTEGER, BOOLEAN | BY VALUE |
+| STRING | Alias if addressable, otherwise use private temporary storage |
+| ARRAY OF type | BY VALUE (backward compatible) |
+| POINTER TO type | BY VALUE (copy pointer, not target) |
+
+Any parameter can explicitly specify BY VALUE or BY REFERENCE (short form
+BY REF) after its type in both prototype and definition. Explicit reference
+arguments must designate a complete variable or dereference, not a literal,
+computed expression or array element. Their binding type must match exactly.
+The implicit STRING mode accepts non-addressable expressions by evaluating
+them into fresh temporary slots. Passing modes are checked as part of the
+signature; explicit BY VALUE matches a default value parameter, while
+implicit STRING differs from explicit BY REFERENCE and BY VALUE.
+
+Reference parameters own another handle to the caller's binding throughout
+the call. Mutating a reference changes the caller's storage; mutating an
+ordinary parameter changes only its local slot. Returning a pointer to a
+local or temporary produces a dangling pointer, while returning the address
+of a reference parameter may remain valid as long as a caller owns it. DISPLAY shares the program output buffer. RETURN can occur anywhere
 within the function's nested blocks and immediately exits the function.
 Falling through without RETURN, incorrect argument count/types, an undeclared
 call, a return type mismatch or more than 64 simultaneously active function
@@ -245,7 +299,7 @@ The main program may include zero or more distinct headers after PROGRAM-ID
 and before any declaration or procedure division. An include is an unindented
 `INCLUDE "Module.qxh";` statement. Module names consist of an ASCII letter
 or underscore followed by ASCII letters, digits or underscores and are
-case-sensitive. YES, NO, PERHAPS and LENGTH are reserved module names. Paths,
+case-sensitive. YES, NO, PERHAPS, LENGTH and NULL are reserved module names. Paths,
 directory separators, other extensions and duplicate includes are rejected.
 
 The loader reads both `Module.qxh` and `Module.qxm`. They are independent
@@ -269,8 +323,7 @@ Local functions and imported functions use separate namespaces. Inside a
 module, a function can call another function in that module with an
 unqualified name or its own namespace qualifier. It cannot call a main
 program function or another module. Unqualified calls from main never
-implicitly search imported namespaces. Calls still use isolated frames
-with value semantics.
+implicitly search imported namespaces. Calls still use isolated frames with the passing modes defined above.
 
 The CLI resolves file names relative to the entry point's parent directory.
 The library functions `check_with_loader` and `run_with_loader` accept a
@@ -293,6 +346,6 @@ arguments return 2. File-reading or output errors return 1.
 
 ## 7. Out of scope
 
-Pointers, nested module includes, imports across module namespaces, general
-static semantic analysis and native code generation are not part of revision
-0.6.0.
+Pointer arithmetic, manual heap allocation, exceptions, nested module includes,
+imports across module namespaces, general static semantic analysis and native
+code generation are not part of revision 0.7.0.

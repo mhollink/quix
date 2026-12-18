@@ -34,7 +34,9 @@ pub(crate) fn lex(input: &str, location: Location) -> Result<Vec<Token>, Error> 
             ')' => Token::CloseParen,
             '[' => Token::OpenBracket,
             ']' => Token::CloseBracket,
-            '*' | '/' => {
+            '*' => Token::Star,
+            '&' => Token::Ampersand,
+            '/' => {
                 return Err(fail(format!("'{c}' is not arithmetic in Quix; use × or ÷")));
             }
             '"' => {

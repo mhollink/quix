@@ -9,6 +9,8 @@ pub(crate) enum Token {
     Plus,
     Minus,
     Multiply,
+    Star,
+    Ampersand,
     Divide,
     Modulo,
     Dot,

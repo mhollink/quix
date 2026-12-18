@@ -2,8 +2,8 @@
 //! 1 + 2 is syntax, while Value::Integer(3) is the result of evaluating it.
 
 use crate::ast::{Truth, Type};
-use crate::environment::runtime;
-use crate::error::{Error, Location};
+use crate::error::{runtime, Error, Location};
+use crate::memory::Pointer;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,6 +12,7 @@ pub(crate) enum Value {
     String(String),
     Boolean(Truth),
     Array { element: Type, items: Vec<Value> },
+    Pointer(Pointer),
 }
 
 impl Value {
@@ -21,6 +22,14 @@ impl Value {
             Self::String(_) => Type::String,
             Self::Boolean(_) => Type::Boolean,
             Self::Array { element, .. } => Type::Array(Box::new(element.clone())),
+            Self::Pointer(pointer) => pointer.kind(),
+        }
+    }
+
+    pub(crate) fn pointer(self, location: Location) -> Result<Pointer, Error> {
+        match self {
+            Self::Pointer(pointer) => Ok(pointer),
+            _ => Err(runtime(location, "dereference requires a POINTER")),
         }
     }
 
@@ -88,6 +97,7 @@ impl fmt::Display for Value {
             Self::Boolean(Truth::Yes) => write!(f, "YES"),
             Self::Boolean(Truth::No) => write!(f, "NO"),
             Self::Boolean(Truth::Perhaps) => write!(f, "PERHAPS"),
+            Self::Pointer(pointer) => write!(f, "{pointer}"),
             Self::Array { items, .. } => {
                 write!(f, "[")?;
                 for (index, item) in items.iter().enumerate() {
@@ -99,5 +109,14 @@ impl fmt::Display for Value {
                 write!(f, "]")
             }
         }
+    }
+}
+
+/// Centralize exact type checking for assignments, values and function calls.
+pub(crate) fn require_type(kind: &Type, value: &Value, location: Location) -> Result<(), Error> {
+    if value.kind() == *kind {
+        Ok(())
+    } else {
+        Err(runtime(location, format!("expected {kind:?}, found {:?}", value.kind())))
     }
 }

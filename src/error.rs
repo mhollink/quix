@@ -69,3 +69,9 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+
+/// Keep the error classification consistent across runtime components.
+pub(crate) fn runtime(location: Location, message: impl Into<String>) -> Error {
+    Error::new(Phase::Runtime, location, message)
+}

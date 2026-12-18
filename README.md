@@ -66,7 +66,7 @@ interest in either. You probably should learn how to type `×` and `÷`.
 | COBOL              | Divisions, verbose declarations and a fixed 72-character line limit   |
 | BASIC              | Mandatory, strictly increasing six-digit line numbers                 |
 | PHP                | Dollar-prefixed variables and period-based concatenation              |
-| C++                | Compulsory semicolons, separate headers and future pointers           |
+| C++                | Compulsory semicolons, separate headers and typed pointers           |
 | F#                 | Significant indentation and pattern matching                          |
 | Mathematics        | Actual multiplication and division symbols                            |
 | Bureaucracy        | Mandatory explicit program exit and closing declaration               |
@@ -129,11 +129,11 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.6.0
+## Current status: v0.7.0
 
 Quix supports mutable typed variables, three-valued Booleans, nested
 conditionals, COBOL-style loops, recursive functions, typed collections,
-pattern matching, and separately declared modules. The original programs
+pattern matching, separately declared modules, typed pointers and inconsistent parameter passing. The original programs
 still work.
 
 ```text
@@ -272,6 +272,41 @@ source file, and filenames must be simple case-sensitive module names.
 Slash-slash comments are now supported outside string literals. Comments
 still count toward the line length. A single slash remains invalid arithmetic.
 
+### Pointers, because multiplication was already taken
+
+```text
+000010 IDENTIFICATION DIVISION;
+000020 PROGRAM-ID. Pointers;
+000030 PROCEDURE DIVISION;
+000040     LET $number : INTEGER = 21;
+000050     LET $p : POINTER TO INTEGER = &$number;
+000060     SET *$p TO *$p × 2;
+000070     DISPLAY $number;
+000080     SET $p TO NULL(INTEGER);
+000090     DISPLAY $p;
+000100     EXIT PROGRAM WITH 0;
+000110 END PROGRAM Pointers;
+```
+
+The asterisk finally has a job, and that job is not multiplication.
+A pointer can become null or dangling; dereferencing it fails with a
+Quix runtime error instead of crashing the Rust interpreter.
+Run `cargo run -- run examples/pointers.qx` to print `42` and `NULL`.
+
+### Parameter passing: consistency is overrated
+
+| Parameter type | Default behavior |
+| --- | --- |
+| INTEGER, BOOLEAN | By value |
+| STRING | Alias the caller's variable; expressions use a private temporary |
+| ARRAY OF type | By value (legacy compatibility, unless explicitly BY REF) |
+| POINTER TO type | By value (the pointer is copied, not its target) |
+
+Use `BY VALUE` or `BY REFERENCE` (`BY REF` when 72 columns demand
+some mercy) to override the default. The mode is part of the forward
+declaration. See [parameters.qx](examples/parameters.qx) for a program
+where mutating each argument has deliberately different consequences.
+
 See [SPEC.md](SPEC.md) for precise behavior and [ARCHITECTURE.md](ARCHITECTURE.md)
 for a walkthrough of the Rust internals.
 
@@ -284,7 +319,9 @@ for a walkthrough of the Rust internals.
 - [x] F#-style pattern matching with `END MATCH`.
 - [x] Separate header files and modules.
 - [x] Slash-based `//` comments (not division).
-- [ ] Pointers using the reserved `*` character.
+- [x] Typed pointers using the reserved `*` character.
+- [x] Deliberately inconsistent parameter passing.
+- [ ] Exception handling and additional paperwork.
 - [ ] Unused variables become compilation errors only on Fridays.
 
 These are deliberately ridiculous design proposals where not yet implemented.
@@ -304,6 +341,7 @@ src/
   parser.rs        Source structure and expression parsing
   interpreter.rs   Expression and statement evaluation
   environment.rs   Lexical scope frames and typed bindings
+  memory.rs        Shared slots and non-owning typed pointers
   value.rs         Runtime values and type rules
   linker.rs        Header and module resolution
   error.rs         Structured diagnostic errors

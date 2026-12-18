@@ -102,15 +102,39 @@ outward. Entering a block pushes a frame and leaving it pops that frame, even
 on errors. This means a loop body can declare a new local on every iteration.
 
 Function calls temporarily replace the environment with an isolated invocation
-frame and bind typed arguments by value. They restore the caller's environment
+frame and bind typed arguments according to their passing mode. They restore the caller's environment
 and namespace before propagating a result or error. This explicit separation
 makes recursion possible without sharing local state. A depth limit protects
 the Rust call stack.
 
-Values are cloned when read because Quix has value semantics. Copying an array
-does not create an alias to another variable. This is straightforward and
-predictable for a small interpreted language; a production implementation
-might employ reference counting or copy-on-write storage to reduce copying.
+### Storage and pointers: memory.rs
+
+In v0.7 Environment maps names to Slot handles rather than storing Value
+directly. A Slot wraps Rc<RefCell<Binding>>. Rc is a single-threaded
+reference-counted owner, and RefCell permits controlled mutation through a
+shared owner. Cloning the slot aliases storage, whereas reading the slot
+clones its current Value. The declared type remains in the Binding and
+every write checks it.
+
+A Quix pointer stores Weak<RefCell<Binding>> (or None for typed null) rather
+than an owning Rc. Weak does not keep the referent alive; upgrade yields a
+temporary owner or returns None. This models dangling pointers without
+unsafe Rust or unmanaged memory. Retaining weak identity lets pointers
+compare by referent rather than by their current values.
+
+The interpreter separates lvalues (places designating storage) from rvalues
+(computed values). resolve_place obtains a Slot from a variable or
+dereference. evaluate reads a Value, while SET resolves a slot before
+evaluating the right-hand expression. The interpreter never holds an
+active RefCell borrow while evaluating arbitrary Quix expressions or
+calling another function; this prevents re-entrant borrow conflicts.
+
+Parameter passing establishes either a new slot (BY VALUE) or an additional
+owning handle to an existing one (BY REF). For STRING, the implicit mode
+aliases addressable arguments and creates a temporary for other expressions.
+The function frame is still isolated; only the explicitly shared storage
+is accessible. Ordinary arrays copy values; arrays of pointers copy the
+pointers but do not clone their pointees.
 
 Pattern matching stages candidate bindings in a temporary list. It introduces
 them into a fresh scope only after every pattern in the arm has matched.

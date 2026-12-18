@@ -8,6 +8,7 @@ mod error;
 mod interpreter;
 mod lexer;
 mod linker;
+mod memory;
 mod parser;
 mod source;
 mod token;

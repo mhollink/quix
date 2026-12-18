@@ -11,6 +11,7 @@ pub(crate) enum Type {
     String,
     Boolean,
     Array(Box<Type>),
+    Pointer(Box<Type>),
 }
 
 /// Unlike Rust's bool, Quix admits uncertainty as a first-class value.
@@ -47,10 +48,25 @@ pub(crate) enum Expr {
     Array { element: Type, items: Vec<Expr> },
     Index(Box<Expr>, Box<Expr>),
     Length(Box<Expr>),
+    Null(Type),
+    AddressOf(Box<Expr>),
+    Dereference(Box<Expr>),
     // Box gives recursive expressions a finite size. Without this indirection,
     // Rust could not determine how much memory an Expr occupies.
     Negate(Box<Expr>),
     Binary(Box<Expr>, Operator, Box<Expr>),
+}
+
+impl Expr {
+    /// Only complete bindings are addressable. Array elements remain values,
+    /// so a pointer never depends on the layout or resizing of a Rust Vec.
+    pub(crate) fn is_place(&self) -> bool {
+        matches!(self, Self::Variable(_) | Self::Dereference(_))
+    }
+
+    pub(crate) fn is_assignment_target(&self) -> bool {
+        self.is_place() || matches!(self, Self::Index(base, _) if base.is_place())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,8 +77,7 @@ pub(crate) enum Statement {
         value: Expr,
     },
     Set {
-        name: String,
-        index: Option<Expr>,
+        target: Expr,
         value: Expr,
     },
     Display(Expr),
@@ -132,14 +147,29 @@ pub(crate) struct Import {
 /// Comparing signatures lets the parser enforce C++-style bureaucracy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Signature {
-    pub parameters: Vec<Type>,
+    pub parameters: Vec<ParameterType>,
     pub result: Type,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Parameter {
     pub name: String,
+    pub specification: ParameterType,
+}
+
+/// Quix intentionally has three parameter-passing modes. STRING's implicit
+/// mode differs from the explicit reference mode because it permits temporaries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PassingMode {
+    Value,
+    Reference,
+    ReferenceOrTemporary,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ParameterType {
     pub kind: Type,
+    pub mode: PassingMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,7 +183,7 @@ pub(crate) struct Function {
 impl Function {
     pub(crate) fn signature(&self) -> Signature {
         Signature {
-            parameters: self.parameters.iter().map(|p| p.kind.clone()).collect(),
+            parameters: self.parameters.iter().map(|p| p.specification.clone()).collect(),
             result: self.result.clone(),
         }
     }

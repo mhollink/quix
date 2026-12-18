@@ -3,7 +3,7 @@
 //! Quix syntax, whereas expression precedence is independent of indentation.
 
 use crate::ast::{
-    Expr, Function, Import, LocatedStatement, MatchArm, Operator, Parameter, Pattern, Program,
+    Expr, Function, Import, LocatedStatement, MatchArm, Operator, Parameter, ParameterType, PassingMode, Pattern, Program,
     Signature, Statement, Truth, Type,
 };
 use crate::error::{Error, Location, Phase};
@@ -216,7 +216,7 @@ fn valid_program_name(name: &str) -> bool {
 }
 
 fn reserved_function_name(name: &str) -> bool {
-    matches!(name, "YES" | "NO" | "PERHAPS" | "LENGTH")
+    matches!(name, "YES" | "NO" | "PERHAPS" | "LENGTH" | "NULL")
 }
 
 /// Owns the iterator, not the source text. SourceLine borrows slices from the
@@ -297,7 +297,7 @@ impl<'a> ProgramParser<'a> {
             parser.word("FUNCTION")?;
             let name = parser.identifier()?;
             parser.expect(Token::OpenParen)?;
-            let parameters = parser.list(Token::CloseParen, |parser| parser.kind())?;
+            let parameters = parser.list(Token::CloseParen, |parser| parser.parameter_type())?;
             parser.word("RETURNS")?;
             let result_type = parser.kind()?;
             parser.finish()?;
@@ -335,7 +335,7 @@ impl<'a> ProgramParser<'a> {
             parser.expect(Token::Colon)?;
             Ok(Parameter {
                 name,
-                kind: parser.kind()?,
+                specification: parser.parameter_type()?,
             })
         })?;
         let mut names = HashSet::new();
@@ -639,8 +639,33 @@ impl StatementParser {
                 self.word("OF")?;
                 Ok(Type::Array(Box::new(self.kind()?)))
             }
-            _ => Err(self.error("expected INTEGER, STRING, BOOLEAN or ARRAY OF type")),
+            Some(Token::Word(word)) if word == "POINTER" => {
+                self.word("TO")?;
+                Ok(Type::Pointer(Box::new(self.kind()?)))
+            }
+            _ => Err(self.error("expected INTEGER, STRING, BOOLEAN, ARRAY OF or POINTER TO type")),
         }
+    }
+
+    fn parameter_type(&mut self) -> Result<ParameterType, Error> {
+        let kind = self.kind()?;
+        let mode = if self.take_word("BY") {
+            if self.take_word("VALUE") {
+                PassingMode::Value
+            } else {
+                if !self.take_word("REF") {
+                    self.word("REFERENCE")?;
+                }
+                PassingMode::Reference
+            }
+        } else if kind == Type::String {
+            PassingMode::ReferenceOrTemporary
+        } else {
+            // Preserve v0.6 array value semantics; reference passing must
+            // be requested explicitly. STRING alone has the peculiar default.
+            PassingMode::Value
+        };
+        Ok(ParameterType { kind, mode })
     }
 
     fn pattern(&mut self, names: &mut HashSet<String>) -> Result<Pattern, Error> {
@@ -669,6 +694,10 @@ impl StatementParser {
     }
 
     fn finish(&mut self) -> Result<(), Error> {
+        // '*' has become a valid prefix token. Infix '*' is still illegal.
+        if self.current == Some(Token::Star) {
+            return Err(self.error("'*' dereferences a pointer; multiply with ×"));
+        }
         self.expect(Token::Semicolon)?;
         if self.current.is_some() {
             return Err(self.error("only one statement per numbered line is permitted"));
@@ -690,20 +719,12 @@ impl StatementParser {
                 }
             }
             Some(Token::Word(word)) if word == "SET" => {
-                let name = self.variable()?;
-                let index = if self.take(&Token::OpenBracket) {
-                    let index = self.expression(0)?;
-                    self.expect(Token::CloseBracket)?;
-                    Some(index)
-                } else {
-                    None
-                };
-                self.word("TO")?;
-                Statement::Set {
-                    name,
-                    index,
-                    value: self.expression(0)?,
+                let target = self.expression(0)?;
+                if !target.is_assignment_target() {
+                    return Err(self.error("SET requires a variable, dereference or single indexed binding"));
                 }
+                self.word("TO")?;
+                Statement::Set { target, value: self.expression(0)? }
             }
             Some(Token::Word(word)) if word == "DISPLAY" => Statement::Display(self.expression(0)?),
             Some(Token::Word(word)) if word == "RETURN" => Statement::Return(self.expression(0)?),
@@ -733,6 +754,20 @@ impl StatementParser {
             Some(Token::Word(word)) if word == "YES" => Expr::Boolean(Truth::Yes),
             Some(Token::Word(word)) if word == "NO" => Expr::Boolean(Truth::No),
             Some(Token::Word(word)) if word == "PERHAPS" => Expr::Boolean(Truth::Perhaps),
+            Some(Token::Word(word)) if word == "NULL" => {
+                self.expect(Token::OpenParen)?;
+                let kind = self.kind()?;
+                self.expect(Token::CloseParen)?;
+                Expr::Null(kind)
+            }
+            Some(Token::Ampersand) => {
+                let place = self.expression(5)?;
+                if !place.is_place() {
+                    return Err(self.error("& requires an addressable variable or dereference"));
+                }
+                Expr::AddressOf(Box::new(place))
+            }
+            Some(Token::Star) => Expr::Dereference(Box::new(self.expression(5)?)),
             Some(Token::Word(word)) if word == "LENGTH" => {
                 self.expect(Token::OpenParen)?;
                 let expression = self.expression(0)?;

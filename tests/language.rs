@@ -92,9 +92,12 @@ fn layout_errors() {
 
 #[test]
 fn rejects_ascii_multiplication_and_division() {
-    for statement in ["DISPLAY 2 * 3;", "DISPLAY 8 / 2;"] {
+    for (statement, expected) in [
+        ("DISPLAY 2 * 3;", Phase::Parser),
+        ("DISPLAY 8 / 2;", Phase::Lexer),
+    ] {
         let source = program(&[statement, "EXIT PROGRAM WITH 0;"]);
-        assert_eq!(check(&source).unwrap_err().phase, Phase::Lexer);
+        assert_eq!(check(&source).unwrap_err().phase, expected);
     }
 }
 

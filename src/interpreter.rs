@@ -2,11 +2,12 @@
 //! with terminal I/O; output is collected here so a program is easy to test.
 
 use crate::ast::{
-    Expr, Function, LocatedStatement, MatchArm, Operator, Pattern, Program, Statement, Truth,
+    Expr, Function, LocatedStatement, MatchArm, Operator, PassingMode, Pattern, Program, Statement, Truth,
 };
-use crate::environment::{require_type, runtime, Environment};
-use crate::error::{Error, Location};
-use crate::value::Value;
+use crate::environment::Environment;
+use crate::error::{runtime, Error, Location};
+use crate::memory::{Pointer, Slot};
+use crate::value::{require_type, Value};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,16 +71,22 @@ impl Interpreter<'_> {
                     let value = self.evaluate(value, location)?;
                     self.environment.declare(name, kind, value, location)?;
                 }
-                Statement::Set { name, index, value } => {
-                    let index = match index {
-                        Some(index) => Some(self.evaluate(index, location)?.integer(location)?),
-                        None => None,
+                Statement::Set { target, value } => {
+                    // Resolve the target and any index before evaluating the
+                    // right-hand side. Hold a slot handle, not a RefCell borrow.
+                    let (slot, index) = match target {
+                        Expr::Index(base, index) => {
+                            let slot = self.resolve_place(base, location)?;
+                            let index = self.evaluate(index, location)?.integer(location)?;
+                            (slot, Some(index))
+                        }
+                        place => (self.resolve_place(place, location)?, None),
                     };
                     let value = self.evaluate(value, location)?;
                     if let Some(index) = index {
-                        self.environment.set_index(name, index, value, location)?;
+                        slot.write_index(index, value, location)?;
                     } else {
-                        self.environment.set(name, value, location)?;
+                        slot.write(value, location)?;
                     }
                 }
                 Statement::Display(expr) => {
@@ -198,7 +205,18 @@ impl Interpreter<'_> {
         Err(runtime(location, "MATCH had no applicable arm"))
     }
 
-    fn call(&mut self, name: &str, values: Vec<Value>, location: Location) -> Result<Value, Error> {
+    /// Lvalues designate storage; rvalues describe the current value.
+    /// Keeping resolution separate from evaluate is what lets aliases,
+    /// dereferences and assignment share one source of truth.
+    fn resolve_place(&mut self, place: &Expr, location: Location) -> Result<Slot, Error> {
+        match place {
+            Expr::Variable(name) => self.environment.slot(name, location),
+            Expr::Dereference(pointer) => self.evaluate(pointer, location)?.pointer(location)?.resolve(location),
+            _ => Err(runtime(location, "reference requires an addressable variable or dereference")),
+        }
+    }
+
+    fn call(&mut self, name: &str, arguments: &[Expr], location: Location) -> Result<Value, Error> {
         // This reference is to the immutable AST, not the mutable interpreter.
         let functions = self.functions;
         let qualified = if let Some(module) = &self.namespace {
@@ -218,7 +236,7 @@ impl Interpreter<'_> {
         let function = functions
             .get(&qualified)
             .ok_or_else(|| runtime(location, format!("undefined function {qualified}")))?;
-        if values.len() != function.parameters.len() {
+        if arguments.len() != function.parameters.len() {
             return Err(runtime(
                 location,
                 format!("wrong number of arguments for {name}"),
@@ -232,8 +250,24 @@ impl Interpreter<'_> {
             ));
         }
         let mut frame = Environment::new();
-        for (parameter, value) in function.parameters.iter().zip(values) {
-            frame.declare(&parameter.name, &parameter.kind, value, location)?;
+        // Each argument is evaluated/resolved once in the caller, left to
+        // right. Only then do we replace the environment with the call frame.
+        for (parameter, argument) in function.parameters.iter().zip(arguments) {
+            let specification = &parameter.specification;
+            match specification.mode {
+                PassingMode::Reference => {
+                    let slot = self.resolve_place(argument, location)?;
+                    frame.alias(&parameter.name, &specification.kind, slot, location)?;
+                }
+                PassingMode::ReferenceOrTemporary if argument.is_place() => {
+                    let slot = self.resolve_place(argument, location)?;
+                    frame.alias(&parameter.name, &specification.kind, slot, location)?;
+                }
+                PassingMode::Value | PassingMode::ReferenceOrTemporary => {
+                    let value = self.evaluate(argument, location)?;
+                    frame.declare(&parameter.name, &specification.kind, value, location)?;
+                }
+            }
         }
         let previous = std::mem::replace(&mut self.environment, frame);
         let previous_namespace = std::mem::replace(&mut self.namespace, function.module.clone());
@@ -282,15 +316,10 @@ impl Interpreter<'_> {
                 value.index(index, location)
             }
             Expr::Length(value) => self.evaluate(value, location)?.length(location),
-            Expr::Call { name, arguments } => {
-                let mut values = Vec::new();
-                // Evaluate arguments in the caller, left to right, before
-                // replacing the current environment with a new call frame.
-                for argument in arguments {
-                    values.push(self.evaluate(argument, location)?);
-                }
-                self.call(name, values, location)
-            }
+            Expr::Call { name, arguments } => self.call(name, arguments, location),
+            Expr::Null(kind) => Ok(Value::Pointer(Pointer::null(kind.clone()))),
+            Expr::AddressOf(place) => Ok(Value::Pointer(self.resolve_place(place, location)?.address())),
+            Expr::Dereference(_) => Ok(self.resolve_place(expr, location)?.read()),
             Expr::Negate(expr) => self
                 .evaluate(expr, location)?
                 .integer(location)?
