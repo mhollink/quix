@@ -85,7 +85,12 @@ The deadline is a browser responsiveness guard, not a language-level memory
 or instruction budget.
 
 The editor does not format or renumber source, add a final newline, or
-perform autocomplete. The gutter and length warnings are advisory. Modules
+perform autocomplete. Multiplication and division symbols must be entered
+by the programmer. There are no operator insertion or jump-to-error controls.
+The playground displays the core interpreter's formatted diagnostic
+unchanged, exactly as the CLI does. The complete structured diagnostic
+remains available through the Wasm API.
+The gutter and length warnings are advisory. Modules
 are provided as exact case-sensitive filenames in an in-memory project.
 Input is supplied before execution, and source and input stay in the browser.
 Changing examples resets the editor after confirming any unsaved edits; use

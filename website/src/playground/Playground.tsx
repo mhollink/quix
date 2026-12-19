@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
-import { CodeEditor, type EditorHandle } from './CodeEditor';
+import { CodeEditor } from './CodeEditor';
 import { loadExample, programs } from './examples';
 import { addModuleFile, overlongLines, removeModuleFile, sourceFor, updateSource } from './project';
 import { executionTimeoutMs, Runner } from './runner';
@@ -29,26 +29,15 @@ export default function Playground() {
   const [position, setPosition] = useState({ line: 1, column: 1, length: 0 });
   const [filename, setFilename] = useState('');
   const [fileError, setFileError] = useState('');
-  const [jump, setJump] = useState<{ file: string; line: number } | null>(null);
-  const editor = useRef<EditorHandle>(null);
   const runner = useRef<Runner | null>(null);
   const running = useRef(false);
 
   useEffect(() => () => runner.current?.stop(), []);
-  useEffect(() => {
-    if (jump && jump.file === activeFile) {
-      editor.current?.goToLine(jump.line);
-      setJump(null);
-    }
-  }, [jump, activeFile]);
 
   const source = sourceFor(project, activeFile);
   const longLines = overlongLines(source);
   const diagnostic = reply?.type === 'checked' || reply?.type === 'executed'
     ? reply.result.error : null;
-  const diagnosticFile = diagnostic?.sourceFile ?? project.main;
-  const canJump = diagnostic && diagnostic.physicalLine > 0
-    && (diagnosticFile === project.main || Object.hasOwn(project.files, diagnosticFile));
   const output = reply?.type === 'executed' ? reply.result.output : '';
   const failed = !!diagnostic || reply?.type === 'failed' || reply?.type === 'timeout';
 
@@ -147,8 +136,6 @@ export default function Playground() {
           <div className="panel-title">
             <h2>Source files</h2>
             <div className="small-actions">
-              <button type="button" className="symbol-button" title="Insert multiplication symbol" aria-label="Insert multiplication symbol" disabled={!!busy} onClick={() => editor.current?.insert('×')}>×</button>
-              <button type="button" className="symbol-button" title="Insert division symbol" aria-label="Insert division symbol" disabled={!!busy} onClick={() => editor.current?.insert('÷')}>÷</button>
               <button type="button" className="text-button" onClick={download}>Download</button>
             </div>
           </div>
@@ -162,7 +149,7 @@ export default function Playground() {
               <button type="button" className="text-button remove-file" disabled={!!busy} onClick={deleteFile}>Remove file</button>
             )}
           </div>
-          <CodeEditor key={generation + ':' + activeFile} ref={editor} source={source} readOnly={!!busy}
+          <CodeEditor key={generation + ':' + activeFile} source={source} readOnly={!!busy}
             onChange={changeSource} onPosition={(line, column, length) => setPosition({ line, column, length })} />
           <div className="editor-status">
             <span>Line {position.line}, column {position.column}</span>
@@ -197,14 +184,7 @@ export default function Playground() {
             <div className={'execution-status' + (failed ? ' warning' : '')} role="status">{describe(reply, busy)}</div>
             <pre className="program-output" aria-label="Program output" tabIndex={0}>{output || (busy ? '' : 'No output.')}</pre>
             {diagnostic && (
-              <div className="diagnostic">
-                <h3>{diagnostic.phase} diagnostic</h3>
-                <pre>{diagnostic.formatted}</pre>
-                {canJump && <button type="button" className="secondary-button" onClick={() => {
-                  setActiveFile(diagnosticFile);
-                  setJump({ file: diagnosticFile, line: diagnostic.physicalLine });
-                }}>Go to error</button>}
-              </div>
+              <pre className="diagnostic" role="alert">{diagnostic.formatted}</pre>
             )}
             {reply?.type === 'failed' && <p className="diagnostic" role="alert">{reply.message}</p>}
             {reply?.type === 'timeout' && <p className="diagnostic">The worker was terminated after {executionTimeoutMs / 1000} seconds. No partial output is available after termination.</p>}

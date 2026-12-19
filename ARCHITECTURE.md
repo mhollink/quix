@@ -230,9 +230,13 @@ check, execute and version, and serde-wasm-bindgen constructs plain objects
 from the serializable Rust structures. Null is used explicitly for absent
 fields, and custom TypeScript declarations describe the success/error
 result variants. This makes it possible for an editor to select source
-files and physical lines without parsing diagnostic messages. Language
-errors are returned as data, while invalid host arguments and binding
-errors are JavaScript exceptions.
+files and physical lines without parsing diagnostic messages. The core
+`fmt::Display` implementation in error.rs is the single source of the
+human-readable diagnostic: it intentionally omits the phase, physical line
+and originating file. The CLI, DIAGNOSTIC and the adapter's formatted field
+all use it. The browser simply renders that field instead of reconstructing
+it. Language errors are returned as data, while invalid host arguments and
+binding errors are JavaScript exceptions.
 
 The adapter has its own Cargo manifest and lockfile, so binding dependencies
 do not enter the native CLI's dependency graph. wasm-pack generates the web

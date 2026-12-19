@@ -29,8 +29,7 @@
 .panel-title h2 { font-size: 0.95rem; font-weight: 650; margin: 0; letter-spacing: 0; }
 .panel-caption { font: 0.7rem ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--muted); letter-spacing: 0.05em; }
 .small-actions { justify-content: end; gap: 0.4rem; }
-.symbol-button, .text-button { padding: 0.25rem 0.5rem; color: var(--amber); background: #151d19; border: 1px solid var(--border); border-radius: 0.25rem; font-size: 0.8rem; }
-.symbol-button { font-family: ui-monospace, monospace !important; min-width: 2rem; }
+.text-button { padding: 0.25rem 0.5rem; color: var(--amber); background: #151d19; border: 1px solid var(--border); border-radius: 0.25rem; font-size: 0.8rem; }
 .file-strip { display: flex; flex-wrap: wrap; align-items: center; background: #151d19; border-bottom: 1px solid var(--border); gap: 0; padding: 0.25rem; }
 .file-tab { background: transparent; padding: 0.42rem 0.7rem; border: 1px solid transparent; color: var(--muted); font: 0.8rem ui-monospace, SFMono-Regular, Consolas, monospace !important; border-radius: 0.25rem; text-align: left; }
 .file-tab[aria-pressed="true"] { border-color: var(--border); color: var(--amber); background: #29352a; }
@@ -51,8 +50,7 @@
 .execution-status { background: #151d19; color: var(--amber); padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--border); font-weight: 600; }
 .program-output { background: #101914; margin: 0; padding: 0.85rem 0.9rem; min-height: 10rem; max-height: 25rem; flex: 1; overflow: auto; color: #c4e3a9; white-space: pre; font: 0.85rem/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .diagnostic { margin: 0; border-top: 1px solid #9c6552; background: #402c25; color: #ffd1bc; padding: 0.85rem; overflow-wrap: anywhere; }
-.diagnostic h3 { margin: 0 0 0.4rem; font-size: 0.9rem; }
-.diagnostic pre { white-space: pre-wrap; font: 0.78rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; margin: 0.4rem 0 0.75rem; }
+pre.diagnostic { white-space: pre-wrap; font: 0.78rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .result-note { padding: 0.7rem 0.85rem; color: var(--muted); font-size: 0.82rem; margin: 0; }
 .workbench-note { font-size: 0.82rem; color: var(--muted); margin: 1rem 0; }
 @media (max-width: 64rem) {

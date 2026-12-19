@@ -101,7 +101,7 @@ fn interactive_cli_flushes_prompt_before_reading_input() {
 }
 
 #[test]
-fn cli_eof_reports_source_location_without_discarding_prompt() {
+fn cli_eof_reports_hexadecimal_label_without_discarding_prompt() {
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/input.qx");
     let output = Command::new(env!("CARGO_BIN_EXE_quix"))
         .args(["run", file])
@@ -110,7 +110,8 @@ fn cli_eof_reports_source_location_without_discarding_prompt() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout.as_slice(), b"What is your name?\n");
-    let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("Runtime error at physical line 6"));
-    assert!(error.contains("ACCEPT INPUT reached end of input"));
+    assert_eq!(
+        output.stderr.as_slice(),
+        b"Error at 0x3C: ACCEPT INPUT reached end of input\n"
+    );
 }

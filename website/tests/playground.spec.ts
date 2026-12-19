@@ -27,7 +27,7 @@ test('homepage and documentation link to the real browser interpreter', async ({
   await expect(output(page)).toHaveText('42');
 });
 
-test('input, partial output, structured diagnostics and error navigation', async ({ page }) => {
+test('input, partial output and deliberately terse diagnostics', async ({ page }) => {
   await page.goto('/quix/playground/?example=input.qx');
   await page.getByLabel('Supply input before running, one value per line.').fill('Zoë\n');
   await run(page);
@@ -36,9 +36,10 @@ test('input, partial output, structured diagnostics and error navigation', async
   await run(page);
   await expect(status(page)).toHaveText('Execution failed');
   await expect(output(page)).toContainText('What is your name?');
-  await expect(page.locator('.diagnostic')).toContainText('0x3C');
-  await page.getByRole('button', { name: 'Go to error' }).click();
-  await expect(page.locator('.editor-status')).toContainText('Line 6, column 1');
+  await expect(page.locator('.diagnostic')).toHaveText('Error at 0x3C: ACCEPT INPUT reached end of input');
+  await expect(page.getByRole('button', { name: 'Go to error' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Insert multiplication symbol' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Insert division symbol' })).toHaveCount(0);
 });
 
 test('manual editing preserves layout and stop allows another execution', async ({ page }) => {
@@ -68,6 +69,7 @@ test('manual editing preserves layout and stop allows another execution', async 
   await expect(page.locator('.editor-status')).toContainText('Missing final newline');
   await page.getByRole('button', { name: 'Check syntax' }).click();
   await expect(status(page)).toHaveText('Check failed');
+  await expect(page.locator('.diagnostic')).toHaveText('Error: physical lines may not exceed 72 characters');
 });
 
 test('mobile editor is contained and input example runs', async ({ page }) => {

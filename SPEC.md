@@ -396,7 +396,7 @@ The attempted block and FINALLY also have separate lexical scopes. Exception
 values may be copied, stored, passed as arguments or returned normally. The
 diagnostic itself is immutable (the binding may be reassigned to another
 EXCEPTION). Exception equality compares all diagnostic fields. DISPLAY and
-concatenation use the full formatted diagnostic.
+concatenation use the formatted diagnostic described in section 6.
 
 The built-in expressions MESSAGE(exception), PHASE(exception) and
 DIAGNOSTIC(exception) each require one EXCEPTION argument and return a
@@ -458,16 +458,24 @@ The library functions `check_with_loader` and `run_with_loader` accept a
 caller-defined loader from filename to UTF-8 String or error message. The
 standalone `check` and `run` functions reject included files when no loader
 is supplied. Missing files produce a Link error at the INCLUDE line.
-Malformed or inconsistent module sources produce errors against their own
-file and numbered line. Syntax checking always links every include without
-running any code.
+Malformed or inconsistent module sources retain their own file and numbered
+line in the structured error. Syntax checking always links every include
+without running any code.
 
 ## 6. Diagnostics
 
 Every source-related error has a phase (Layout, Lexer, Parser, Link, Runtime or Exception),
 a physical line index (one-based), and, where available, a declared line
-number. The CLI reports a declared line number in hexadecimal. When available, linked
-file diagnostics also report the originating filename.
+number. Linked file diagnostics also retain the originating filename when
+available. These fields are kept in the structured diagnostic for callers,
+exception handling and tests.
+
+The shared human-readable format is `Error at 0x32: <message>` for declared
+line 000050, using uppercase hexadecimal digits without zero padding. If
+a numbered label is unavailable, the format is simply `Error: <message>`.
+The phase, physical line index and originating filename are not included as
+prefixes or location annotations. The CLI, WebAssembly `formatted` field and
+`DIAGNOSTIC` all use this format.
 
 Syntax failures and uncaught execution errors produce process exit status 1. Invalid CLI
 arguments return 2. File-reading or output errors return 1.

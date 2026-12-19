@@ -1,4 +1,4 @@
-import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import { useEffect, useRef } from 'react';
 import { Compartment, EditorState, Transaction, type Range } from '@codemirror/state';
 import {
   EditorView, ViewPlugin, Decoration, type DecorationSet, type ViewUpdate,
@@ -12,7 +12,6 @@ import { tags } from '@lezer/highlight';
 import { quixLanguage, labelTag } from './editor-language';
 import { characterCount, lineLimit } from './project';
 
-export type EditorHandle = { insert: (text: string) => void; goToLine: (line: number) => void };
 type Props = {
   source: string;
   readOnly: boolean;
@@ -82,7 +81,7 @@ function editable(value: boolean) {
 
 // A CodeMirror instance owns its document; React synchronizes the one active
 // source file via callbacks. Each file switch creates a fresh editor session.
-export const CodeEditor = forwardRef<EditorHandle, Props>(function CodeEditor(props, ref) {
+export function CodeEditor(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const callbacks = useRef(props);
@@ -135,21 +134,5 @@ export const CodeEditor = forwardRef<EditorHandle, Props>(function CodeEditor(pr
     viewRef.current?.dispatch({ effects: readOnly.current.reconfigure(editable(props.readOnly)) });
   }, [props.readOnly]);
 
-  useImperativeHandle(ref, () => ({
-    insert(text) {
-      const view = viewRef.current;
-      if (!view || view.state.readOnly) return;
-      view.dispatch(view.state.replaceSelection(text));
-      view.focus();
-    },
-    goToLine(number) {
-      const view = viewRef.current;
-      if (!view) return;
-      const line = view.state.doc.line(Math.min(Math.max(1, number), view.state.doc.lines));
-      view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: 'center' }) });
-      view.focus();
-    },
-  }), []);
-
   return <div ref={host} className="code-editor" />;
-});
+}

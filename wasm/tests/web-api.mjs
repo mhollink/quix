@@ -72,7 +72,7 @@ test("runtime errors preserve earlier output and expose diagnostic coordinates",
     lineNumber: 60,
     hexadecimalLineNumber: "0x3C",
     sourceFile: null,
-    formatted: "Runtime error at physical line 6 (Quix line 0x3C): ACCEPT INPUT reached end of input",
+    formatted: "Error at 0x3C: ACCEPT INPUT reached end of input",
   });
 });
 
@@ -122,6 +122,7 @@ test("missing and faulty modules retain useful diagnostics", () => {
   assert.equal(faulty.error.phase, "Runtime");
   assert.equal(faulty.error.sourceFile, "Math.qxm");
   assert.equal(faulty.error.lineNumber, 30);
+  assert.equal(faulty.error.formatted, "Error at 0x1E: division by zero");
 });
 
 test("parser and layout failures return diagnostics rather than throwing", () => {
@@ -138,6 +139,7 @@ test("parser and layout failures return diagnostics rather than throwing", () =>
   assert.equal(invalid.error.physicalLine, 1);
   assert.equal(invalid.error.lineNumber, null);
   assert.equal(invalid.error.hexadecimalLineNumber, null);
+  assert.equal(invalid.error.formatted, "Error: expected six decimal line-number digits");
 });
 
 test("incorrect JavaScript arguments fail at the binding boundary", () => {

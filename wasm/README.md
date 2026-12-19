@@ -123,7 +123,7 @@ a structured diagnostic:
     "lineNumber": 60,
     "hexadecimalLineNumber": "0x3C",
     "sourceFile": null,
-    "formatted": "Runtime error at physical line 6 (Quix line 0x3C): ACCEPT INPUT reached end of input"
+    "formatted": "Error at 0x3C: ACCEPT INPUT reached end of input"
   }
 }
 ```
@@ -132,7 +132,11 @@ The example is the result of executing examples/input.qx with empty input.
 Physical lines are one-based; numbered labels are decimal values, with the
 hexadecimal representation provided separately. The sourceFile field
 contains the original module filename when available. A null value or the
-special label `<main>` identifies the entry-point source.
+special label `<main>` identifies the entry-point source. The `formatted`
+field is produced by Rust and matches the CLI; it intentionally omits the
+physical line, phase and source filename as location annotations. When no
+Quix label is available it contains `Error: <message>`. The other fields
+remain available to API callers.
 
 Failed validation has the same diagnostic shape without output or an exit
 code. A nonzero Quix EXIT PROGRAM WITH value is normal completion, not a

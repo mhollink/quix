@@ -298,16 +298,23 @@ fn module_handler_preserves_origin_when_rethrowing_to_main() {
         "END FUNCTION fail;",
         "END MODULE Faults;",
     ]);
-    let result = run_with_loader(&main, |file| match file {
+    let loader = |file: &str| match file {
         "Faults.qxh" => Ok(header.clone()),
         "Faults.qxm" => Ok(module.clone()),
         _ => Err("unexpected file".to_owned()),
-    })
-    .unwrap();
-    assert_eq!(
-        result.output,
-        "Exception error at physical line 4 (Quix line 0x28) in Faults.qxm: module failure\n"
-    );
+    };
+    let result = run_with_loader(&main, loader).unwrap();
+    assert_eq!(result.output, "Error at 0x28: module failure\n");
+
+    // The short display does not erase the original module location. Rethrow
+    // through the entry point and inspect the same structured diagnostic.
+    let uncaught = main.replace("DISPLAY DIAGNOSTIC($e);", "THROW EXCEPTION WITH $e;");
+    let error = run_with_loader(&uncaught, loader).unwrap_err();
+    assert_eq!(error.phase, Phase::Exception);
+    assert_eq!(error.source_file.as_deref(), Some("Faults.qxm"));
+    assert_eq!(error.location.physical_line, 4);
+    assert_eq!(error.location.line_number, Some(40));
+    assert_eq!(error.to_string(), "Error at 0x28: module failure");
 }
 
 #[test]

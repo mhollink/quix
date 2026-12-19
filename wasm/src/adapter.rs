@@ -49,8 +49,8 @@ pub(crate) struct Diagnostic {
 
 impl From<Error> for Diagnostic {
     fn from(error: Error) -> Self {
-        // Keep the structured source coordinates and the original formatted
-        // diagnostic. The editor never needs to parse diagnostic prose.
+        // Keep the structured coordinates and use the core Display format.
+        // The browser reports the same intentionally terse diagnostic as the CLI.
         let formatted = error.to_string();
         Self {
             phase: error.phase.into(),
@@ -201,7 +201,10 @@ mod tests {
         assert_eq!(error.hexadecimal_line_number.as_deref(), Some("0x3C"));
         assert_eq!(error.source_file, None);
         assert!(error.message.contains("end of input"));
-        assert!(error.formatted.contains("Quix line 0x3C"));
+        assert_eq!(
+            error.formatted,
+            "Error at 0x3C: ACCEPT INPUT reached end of input"
+        );
     }
 
     #[test]
@@ -264,6 +267,7 @@ mod tests {
         assert_eq!(error.source_file.as_deref(), Some("Math.qxm"));
         assert_eq!(error.line_number, Some(30));
         assert_eq!(error.hexadecimal_line_number.as_deref(), Some("0x1E"));
+        assert_eq!(error.formatted, "Error at 0x1E: division by zero");
     }
 
     #[test]
@@ -287,5 +291,9 @@ mod tests {
         assert_eq!(error.physical_line, 1);
         assert_eq!(error.line_number, None);
         assert_eq!(error.hexadecimal_line_number, None);
+        assert_eq!(
+            error.formatted,
+            "Error: expected six decimal line-number digits"
+        );
     }
 }

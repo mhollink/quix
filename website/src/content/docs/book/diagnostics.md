@@ -5,9 +5,12 @@ sidebar:
   order: 14
 ---
 
-Quix reports the stage that detected a problem, a one-based physical line
-index and, where available, the declared numbered label in hexadecimal.
-Linked file diagnostics also identify the originating file when available.
+Quix keeps the diagnostic phase, one-based physical line index, declared
+numbered label and originating module filename when available.
+The CLI, playground and DIAGNOSTIC function intentionally show only
+`Error at 0x3C: <message>` (or `Error: <message>` when no numbered label is
+available). Finding the line is the programmer's responsibility. Structured
+API callers can still access the original diagnostic fields.
 
 | Phase | Meaning |
 | --- | --- |

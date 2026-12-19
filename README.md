@@ -416,8 +416,9 @@ wasm-pack build wasm --target web --release --out-name quix_wasm
 
 This builds the WebAssembly package in wasm/pkg/. It exposes check,
 execute and version, used by the browser playground.
-Input is supplied before execution, and diagnostics include the original
-source locations and numbered lines.
+Input is supplied before execution. The CLI and playground use the same
+intentionally terse diagnostic, such as `Error at 0x32: expected an integer`.
+The underlying API retains the original phase, source file and physical line.
 
 See [SPEC.md](SPEC.md) for precise behavior and [ARCHITECTURE.md](ARCHITECTURE.md)
 for a walkthrough of the Rust internals.
