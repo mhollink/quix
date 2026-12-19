@@ -210,6 +210,43 @@ returning an error. Syntax and linking happen before either stream is used.
 The CLI tests wait for a prompt before sending input, protecting against
 regressions where a buffered prompt and a blocked read deadlock the program.
 
+### WebAssembly: wasm/
+
+The native language core deliberately knows nothing about WebAssembly or
+JavaScript. The wasm crate depends on the root library through a Cargo
+path dependency. Building this crate for wasm32-unknown-unknown compiles
+the existing Rust implementation for the browser instead of duplicating
+the parser or interpreter.
+
+The adapter is split into two layers. adapter.rs contains ordinary Rust:
+it provides a case-sensitive map of virtual module files, injects a Cursor
+and a Vec into the existing stream API, and translates Execution/Error
+into serializable result structures. The compiler checks that the mapping
+of native error phases is exhaustive. Keeping this layer independent of
+JavaScript enables normal Rust unit tests.
+
+lib.rs in the wasm crate is the JavaScript boundary. wasm-bindgen exports
+check, execute and version, and serde-wasm-bindgen constructs plain objects
+from the serializable Rust structures. Null is used explicitly for absent
+fields, and custom TypeScript declarations describe the success/error
+result variants. This makes it possible for an editor to select source
+files and physical lines without parsing diagnostic messages. Language
+errors are returned as data, while invalid host arguments and binding
+errors are JavaScript exceptions.
+
+The adapter has its own Cargo manifest and lockfile, so binding dependencies
+do not enter the native CLI's dependency graph. wasm-pack generates the web
+package, including the JS glue, TypeScript definitions and .wasm binary.
+CI tests the adapter on the native target and loads the compiled web package
+in Node.js to verify that the generated bindings agree with the documented
+contract.
+
+WebAssembly exports are synchronous: input must be prepared before running,
+and output is available after completion. A browser playground should run
+these exports inside a Web Worker and offer cancellation by terminating the
+worker. This preserves the language's unbounded execution model while
+keeping the user interface responsive.
+
 ### Testing and extending the language
 
 - `cargo test` runs syntax, runtime, regression and CLI tests.

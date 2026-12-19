@@ -67,7 +67,7 @@ type `×` and `÷`.
 | COBOL              | Divisions, verbose declarations and a fixed 72-character line limit   |
 | BASIC              | Mandatory, strictly increasing six-digit line numbers                 |
 | PHP                | Dollar-prefixed variables and period-based concatenation              |
-| C++                | Compulsory semicolons, separate headers and typed pointers           |
+| C++                | Compulsory semicolons, separate headers and typed pointers            |
 | F#                 | Significant indentation and pattern matching                          |
 | Mathematics        | Actual multiplication and division symbols                            |
 | Bureaucracy        | Mandatory explicit program exit and closing declaration               |
@@ -130,7 +130,7 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.9.0
+## Current status: v0.10.0
 
 Quix supports mutable typed variables, three-valued Booleans, nested
 conditionals, COBOL-style loops, recursive functions, typed collections,
@@ -297,12 +297,12 @@ Run `cargo run -- run examples/pointers.qx` to print `42` and `NULL`.
 
 ### Parameter passing: consistency is overrated
 
-| Parameter type | Default behavior |
-| --- | --- |
-| INTEGER, BOOLEAN, EXCEPTION | By value |
-| STRING | Alias the caller's variable; expressions use a private temporary |
-| ARRAY OF type | By value (legacy compatibility, unless explicitly BY REF) |
-| POINTER TO type | By value (the pointer is copied, not its target) |
+| Parameter type              | Default behavior                                                 |
+|-----------------------------|------------------------------------------------------------------|
+| INTEGER, BOOLEAN, EXCEPTION | By value                                                         |
+| STRING                      | Alias the caller's variable; expressions use a private temporary |
+| ARRAY OF type               | By value (legacy compatibility, unless explicitly BY REF)        |
+| POINTER TO type             | By value (the pointer is copied, not its target)                 |
 
 Use `BY VALUE` or `BY REFERENCE` (`BY REF` when 72 columns demand
 some mercy) to override the default. The mode is part of the forward
@@ -366,12 +366,12 @@ Run `cargo run -- run examples/exceptions.qx`.
 The variable must already exist and have a supported type. Quix will not
 guess what you meant by the input.
 
-| Destination | Accepted input |
-| --- | --- |
-| STRING | Any UTF-8 line, including an empty line |
-| INTEGER | A signed 64-bit decimal integer; no surrounding spaces |
-| BOOLEAN | Exactly YES, NO or PERHAPS |
-| ARRAY, POINTER, EXCEPTION | Not accepted |
+| Destination               | Accepted input                                         |
+|---------------------------|--------------------------------------------------------|
+| STRING                    | Any UTF-8 line, including an empty line                |
+| INTEGER                   | A signed 64-bit decimal integer; no surrounding spaces |
+| BOOLEAN                   | Exactly YES, NO or PERHAPS                             |
+| ARRAY, POINTER, EXCEPTION | Not accepted                                           |
 
 DISPLAY writes and flushes its output immediately. ACCEPT reads one line
 from standard input, including redirected or piped input. Wrong input or
@@ -393,6 +393,24 @@ cargo run -- run examples/permit.qx
 The CLI keeps output already displayed if the program later fails.
 Library callers can provide independent readers and writers for tests,
 scripts and embedding without using a real terminal.
+
+### Quix in the browser
+
+The WebAssembly adapter compiles the existing Rust interpreter for browsers.
+There is no second implementation of the language, and the native CLI
+continues to work as before. See [wasm/README.md](wasm/README.md) for build
+instructions, module loading and the typed JavaScript API.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack --locked
+wasm-pack build wasm --target web --release --out-name quix_wasm
+```
+
+This builds the WebAssembly package in wasm/pkg/. It exposes check,
+execute and version, ready to be integrated into a browser playground.
+Input is supplied before execution, and diagnostics include the original
+source locations and numbered lines.
 
 See [SPEC.md](SPEC.md) for precise behavior and [ARCHITECTURE.md](ARCHITECTURE.md)
 for a walkthrough of the Rust internals.
@@ -416,7 +434,8 @@ These are deliberately ridiculous design proposals where not yet implemented.
 
 ## Development
 
-The implementation uses only the Rust standard library.
+The native interpreter and CLI use only the Rust standard library.
+The separate WebAssembly crate adds host-specific bindings.
 
 ```text
 src/
@@ -436,6 +455,7 @@ src/
   error.rs         Structured diagnostic errors
 tests/             Language and CLI regression tests
 examples/          Example Quix programs
+wasm/              Browser bindings, tests and build instructions
 ```
 
 Pipeline:
@@ -444,11 +464,14 @@ Pipeline:
 Source → Layout validation → Lexer → Parser / AST → Linker → Interpreter
 ```
 
-Keep the language core independent from the CLI. This makes its behavior
-straightforward to test without spawning external processes.
+Keep the language core independent from the CLI and WebAssembly adapter.
+This makes its behavior straightforward to test without spawning external processes.
 
 Run `cargo fmt` and `cargo test` before contributing. For optional additional
-static analysis, use `cargo clippy --all-targets`.
+static analysis, use `cargo clippy --all-targets`. 
+
+The WebAssembly crate has independent tests;
+see [wasm/README.md](wasm/README.md).
 
 ## License
 

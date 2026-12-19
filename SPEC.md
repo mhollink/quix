@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.9.0
+**Revision:** 0.10.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -103,14 +103,14 @@ after the procedure's EXIT and before END PROGRAM.
 
 ## 3. Values and variables
 
-| Type          | Representation                               |
-|---------------|----------------------------------------------|
-| INTEGER       | Signed 64-bit integer                        |
-| STRING        | UTF-8 text                                   |
-| BOOLEAN       | YES, NO, PERHAPS                             |
-| ARRAY OF type | Homogeneous, fixed-length sequence of values |
-| POINTER TO type | Typed non-owning reference to a binding, or typed null |
-| EXCEPTION | A captured execution diagnostic (phase, message and original source location) |
+| Type            | Representation                                                                |
+|-----------------|-------------------------------------------------------------------------------|
+| INTEGER         | Signed 64-bit integer                                                         |
+| STRING          | UTF-8 text                                                                    |
+| BOOLEAN         | YES, NO, PERHAPS                                                              |
+| ARRAY OF type   | Homogeneous, fixed-length sequence of values                                  |
+| POINTER TO type | Typed non-owning reference to a binding, or typed null                        |
+| EXCEPTION       | A captured execution diagnostic (phase, message and original source location) |
 
 An unsigned integer literal consists of one or more ASCII digits and must
 fit in a signed 64-bit integer. Negative values are expressed with unary
@@ -153,15 +153,15 @@ LENGTH call, typed NULL, address-of, dereference or binary operation.
 A call is a case-sensitive identifier, optionally qualified as Module::name,
 followed by a parenthesized, comma-separated argument list. An empty list is permitted.
 
-| Precedence (high to low) | Operators                                    | Operand types            |
-|--------------------------|----------------------------------------------|--------------------------|
-| 6                        | Postfix `[index]`                            | ARRAY or STRING, INTEGER |
-| 5 | Unary `-`, `&`, `*` | INTEGER, addressable place, POINTER respectively |
-| 4                        | `×`, `÷`, `%`                                | INTEGER, INTEGER         |
-| 3                        | `+`, `-`                                     | INTEGER, INTEGER         |
-| 2                        | `.`                                          | Any supported pair       |
-| 1                        | `==`, `!=`, `IS EQUAL TO`, `IS NOT EQUAL TO` | Same type                |
-| 1                        | `<`, `<=`, `>`, `>=`                         | INTEGER, INTEGER         |
+| Precedence (high to low) | Operators                                    | Operand types                                    |
+|--------------------------|----------------------------------------------|--------------------------------------------------|
+| 6                        | Postfix `[index]`                            | ARRAY or STRING, INTEGER                         |
+| 5                        | Unary `-`, `&`, `*`                          | INTEGER, addressable place, POINTER respectively |
+| 4                        | `×`, `÷`, `%`                                | INTEGER, INTEGER                                 |
+| 3                        | `+`, `-`                                     | INTEGER, INTEGER                                 |
+| 2                        | `.`                                          | Any supported pair                               |
+| 1                        | `==`, `!=`, `IS EQUAL TO`, `IS NOT EQUAL TO` | Same type                                        |
+| 1                        | `<`, `<=`, `>`, `>=`                         | INTEGER, INTEGER                                 |
 
 Binary operators of equal precedence associate left to right. Unary operators
 associate to the right. Parentheses override precedence.
@@ -253,12 +253,12 @@ case-insensitive variable lookup rules.
 
 The target's declared type determines how the line is interpreted:
 
-| Destination type | Accepted input |
-| --- | --- |
-| STRING | Any valid UTF-8 text, including an empty line |
-| INTEGER | Optional ASCII + or - followed by ASCII decimal digits, within i64 range |
-| BOOLEAN | Exactly YES, NO or PERHAPS |
-| ARRAY, POINTER, EXCEPTION | Unsupported |
+| Destination type          | Accepted input                                                           |
+|---------------------------|--------------------------------------------------------------------------|
+| STRING                    | Any valid UTF-8 text, including an empty line                            |
+| INTEGER                   | Optional ASCII + or - followed by ASCII decimal digits, within i64 range |
+| BOOLEAN                   | Exactly YES, NO or PERHAPS                                               |
+| ARRAY, POINTER, EXCEPTION | Unsupported                                                              |
 
 One trailing LF is removed, with its immediately preceding CR if present.
 All other whitespace is retained. The final nonempty line of a stream
@@ -288,6 +288,17 @@ caller-provided BufRead and Write streams and return the exit code on success.
 They leave stream contents available even on an execution error. Parsing
 and linking finish before either stream is used.
 
+The WebAssembly host adapter introduced in revision 0.10.0 uses these same
+public library functions and does not change the Quix language grammar.
+It supplies a UTF-8 string as input and a byte vector as output. A browser
+caller must supply its complete input before executing; ACCEPT does not
+wait for a new browser event. Output is returned after execution, including
+any output written before an uncaught error. A caller-supplied collection
+of complete header and module sources replaces filesystem module loading.
+The adapter returns structured diagnostics and does not translate normal
+nonzero Quix exit codes into language errors. See [wasm/README.md](wasm/README.md)
+for the host API.
+
 ### Functions and recursion
 
 Each declared function must have exactly one definition. The parser rejects
@@ -302,12 +313,12 @@ the function name, arity and call depth. They then bind in a fresh invocation
 scope. Functions cannot directly access caller or procedure variables, but
 reference arguments and pointers intentionally allow access to shared storage.
 
-| Type | Default passing mode |
-| --- | --- |
-| INTEGER, BOOLEAN, EXCEPTION | BY VALUE |
-| STRING | Alias if addressable, otherwise use private temporary storage |
-| ARRAY OF type | BY VALUE (backward compatible) |
-| POINTER TO type | BY VALUE (copy pointer, not target) |
+| Type                        | Default passing mode                                          |
+|-----------------------------|---------------------------------------------------------------|
+| INTEGER, BOOLEAN, EXCEPTION | BY VALUE                                                      |
+| STRING                      | Alias if addressable, otherwise use private temporary storage |
+| ARRAY OF type               | BY VALUE (backward compatible)                                |
+| POINTER TO type             | BY VALUE (copy pointer, not target)                           |
 
 Any parameter can explicitly specify BY VALUE or BY REFERENCE (short form
 BY REF) after its type in both prototype and definition. Explicit reference
@@ -465,4 +476,4 @@ arguments return 2. File-reading or output errors return 1.
 
 Pointer arithmetic, manual heap allocation, nested module includes,
 imports across module namespaces, general static semantic analysis and native
-code generation are not part of revision 0.9.0.
+code generation are not part of revision 0.10.0.

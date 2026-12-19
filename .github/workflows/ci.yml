@@ -11,3 +11,16 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable
       - run: cargo +stable test --all-targets
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: rustup toolchain install stable --target wasm32-unknown-unknown
+      - run: cargo +stable test --manifest-path wasm/Cargo.toml
+      - run: cargo +stable install wasm-pack --locked
+      - run: rustup run stable wasm-pack build wasm --target web --release --out-name quix_wasm
+      - run: node --test wasm/tests/web-api.mjs
