@@ -1,15 +1,11 @@
 ---
 import { Code } from '@astrojs/starlight/components';
+import SiteHeader from '../components/SiteHeader.astro';
 import { example } from '../lib/examples';
 import { version } from '../lib/version';
 
 const base = import.meta.env.BASE_URL;
 const github = 'https://github.com/mhollink/quix';
-const links = [
-  { href: 'getting-started/', text: 'Learn' },
-  { href: 'reference/', text: 'Reference' },
-  { href: 'examples/', text: 'Examples' },
-];
 const principles = [
   { number: '72', title: 'Characters per line', description: 'No continuations. No exceptions. Your editor is not the boss.' },
   { number: '000010', title: 'Mandatory line numbers', description: 'Six decimal digits on every line, even on the empty ones.' },
@@ -29,15 +25,7 @@ const principles = [
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header class="site-header">
-      <div class="shell nav-inner">
-        <a class="brand" href={base} aria-label="Quix homepage">QUIX<span>;</span></a>
-        <nav aria-label="Main navigation">
-          {links.map(({ href, text }) => <a href={base + href}>{text}</a>)}
-          <a href={github}>GitHub</a>
-        </nav>
-      </div>
-    </header>
+    <SiteHeader />
     <main id="main" class="shell">
       <section class="hero">
         <div class="intro">
@@ -49,9 +37,9 @@ const principles = [
           </p>
           <div class="actions">
             <a class="primary" href={base + 'getting-started/'}>Get started <span aria-hidden="true">→</span></a>
-            <button type="button" disabled>Try Quix online</button>
+            <a class="secondary" href={base + 'playground/'}>Try Quix online</a>
           </div>
-          <p class="note">Browser playground coming soon. The terminal is operational.</p>
+          <p class="note">Runs entirely in your browser. No installation required.</p>
         </div>
         <div class="terminal" aria-label="Quix Hello World example">
           <div class="terminal-bar">
@@ -130,13 +118,9 @@ const principles = [
   .shell { max-width: 77rem; margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
   .skip { position: absolute; top: -10rem; left: 1rem; padding: 0.5rem; background: #151d19; z-index: 3; }
   .skip:focus { top: 0.5rem; }
-  .site-header { border-bottom: 1px solid #34443b; background: #19221e; }
-  .nav-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 0.9rem; }
-  .brand { text-decoration: none; font: 800 2rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: -0.07em; }
-  .brand span, h1 span { color: #e1bf79; }
-  nav { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(0.85rem, 3vw, 2rem); }
-  nav a, footer a { text-decoration: none; color: #bdc9be; font-size: 0.9rem; }
-  nav a:hover, footer a:hover { color: #f0d69e; text-decoration: underline; }
+  h1 span { color: #e1bf79; }
+  footer a { text-decoration: none; color: #bdc9be; font-size: 0.9rem; }
+  footer a:hover { color: #f0d69e; text-decoration: underline; }
   .hero { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr); align-items: center; gap: clamp(2rem, 5vw, 4rem); padding-block: clamp(3rem, 7vw, 6rem); }
   .version { display: flex; align-items: center; gap: 0.6rem; color: #e1bf79; font: 600 0.78rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.09em; }
   .version span { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #a4ca95; }
@@ -146,7 +130,8 @@ const principles = [
   .actions > * { font: 650 0.95rem/1.5 system-ui, sans-serif; padding: 0.8rem 1.15rem; border-radius: 0.3rem; }
   .primary { background: #e1bf79; color: #151d19; text-decoration: none; display: inline-flex; gap: 1rem; }
   .primary:hover { background: #f1d8a1; }
-  .actions button { border: 1px solid #62736a; background: transparent; color: #a2b0a5; cursor: not-allowed; }
+  .actions .secondary { border: 1px solid #62736a; background: transparent; color: #e7ece3; text-decoration: none; }
+  .actions .secondary:hover { border-color: #e1bf79; color: #e1bf79; }
   .note { font-size: 0.82rem; color: #a4b2a7; }
   .terminal { min-width: 0; border: 1px solid #526257; border-radius: 0.6rem; background: #101914; box-shadow: 0 1.5rem 5rem #08110c70; overflow: hidden; }
   .terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.9rem 1rem; background: #24312a; font: 600 0.72rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; color: #c9d4c8; }

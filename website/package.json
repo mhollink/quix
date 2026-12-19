@@ -12,15 +12,29 @@
     "preview": "astro preview",
     "check": "node scripts/sync-docs.mjs && astro check",
     "test": "node --test scripts/*.test.mjs",
-    "test:build": "node scripts/check-build.mjs"
+    "test:build": "node scripts/check-build.mjs",
+    "test:browser": "playwright test",
+    "wasm:build": "rustup run stable wasm-pack build ../wasm --target web --release --no-opt --out-name quix_wasm --locked"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.0",
+    "@astrojs/react": "7.1.10",
     "@astrojs/starlight": "0.43.3",
-    "astro": "7.5.2"
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
+    "astro": "7.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.4",
+    "@playwright/test": "^1.66.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "typescript": "^6.0.0"
   }
 }

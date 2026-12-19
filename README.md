@@ -20,7 +20,8 @@ or anyone with a deadline.
 
 Visit the [official Quix website](https://mhollink.github.io/quix/) for the
 Quix Book, language reference, examples and interpreter internals.
-The browser playground is planned, but not yet available.
+The [browser playground](https://mhollink.github.io/quix/playground/) runs
+Quix directly in your browser using WebAssembly.
 
 ## Hello World
 
@@ -414,7 +415,7 @@ wasm-pack build wasm --target web --release --out-name quix_wasm
 ```
 
 This builds the WebAssembly package in wasm/pkg/. It exposes check,
-execute and version, ready to be integrated into a browser playground.
+execute and version, used by the browser playground.
 Input is supplied before execution, and diagnostics include the original
 source locations and numbered lines.
 

@@ -242,9 +242,10 @@ in Node.js to verify that the generated bindings agree with the documented
 contract.
 
 WebAssembly exports are synchronous: input must be prepared before running,
-and output is available after completion. A browser playground should run
-these exports inside a Web Worker and offer cancellation by terminating the
-worker. This preserves the language's unbounded execution model while
+and output is available after completion. The browser playground runs
+these exports inside a fresh Web Worker per request and offers cancellation
+by terminating the worker. A ten-second deadline also terminates an execution
+that fails to finish. This preserves the language's unbounded execution model while
 keeping the user interface responsive.
 
 ### Testing and extending the language

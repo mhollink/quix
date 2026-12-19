@@ -1,17 +1,26 @@
 # Quix website
 
 The documentation site is built with Astro and Starlight and deployed as
-static files to https://mhollink.github.io/quix/. It is independent of the
-Rust and WebAssembly builds. The language version is read from the root
+static files to https://mhollink.github.io/quix/. The interactive playground
+consumes the generated WebAssembly bindings from the existing Rust adapter.
+The language version is read from the root
 `Cargo.toml`, not maintained separately.
 
 ## Local development
 
-Install Node.js 24 and the pnpm version recorded in `package.json`.
-From this directory:
+Install Node.js 24, the pnpm version recorded in `package.json`, stable Rust
+and the Wasm build tool:
+
+```sh
+rustup toolchain install stable --target wasm32-unknown-unknown
+cargo +stable install wasm-pack --locked
+```
+
+From this directory (rebuild the bindings whenever the Rust code changes):
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm wasm:build
 pnpm dev
 ```
 
@@ -25,17 +34,23 @@ pnpm check
 pnpm test
 pnpm build
 pnpm test:build
+pnpm exec playwright install chromium
+pnpm test:browser
 pnpm preview
 ```
 
 The build produces `dist/`. The smoke test checks every documentation route,
-internal links and assets, the search index, disabled playground controls,
-and exact downloadable examples. No Rust toolchain is needed to build the
-website.
+internal links and assets, the search index, exact downloadable examples, and
+the bundled worker and Wasm files. Playwright checks actual interpreter
+execution against the production static build. `wasm:build` skips the optional
+Binaryen optimization download; the Rust release build is still optimized.
+The generated files under `wasm/pkg/` are not checked into Git.
 
 ## Where to edit
 
-- `src/pages/index.astro`: public landing page and navigation.
+- `src/pages/index.astro`: public landing page.
+- `src/pages/playground.astro`: static page hosting the React editor island.
+- `src/playground/`: CodeMirror presentation, project state, worker protocol and execution.
 - `src/content/docs/`: getting started, the book, examples and releases.
 - `src/styles/docs.css`: Starlight's light and dark palettes.
 - `src/grammars/quix.tmLanguage.json`: presentation-only syntax highlighting.
@@ -55,8 +70,26 @@ Downloads preserve the source bytes, including the final newline. TypeScript
 highlighting configuration is only for presentation and is not a second
 language implementation: the Rust interpreter remains authoritative.
 
-The landing page and example playground buttons are intentionally disabled.
-There is no playground route, React dependency or WASM build step yet.
+## Playground execution
+
+Each Run or Check takes a snapshot of the entry-point source, all provided
+module files, and (for Run) the input. The JavaScript controller owns one
+fresh Web Worker for each request; the worker initializes the compiled Rust
+Wasm package and calls its synchronous API. Vite bundles both the worker
+and the Wasm binary beneath the configured Pages base path.
+
+The worker is terminated on completion, on Stop, or after ten seconds. Output
+is returned when execution completes, including output before a normal Quix
+runtime diagnostic. Stopping or timing out loses buffered partial output.
+The deadline is a browser responsiveness guard, not a language-level memory
+or instruction budget.
+
+The editor does not format or renumber source, add a final newline, or
+perform autocomplete. The gutter and length warnings are advisory. Modules
+are provided as exact case-sensitive filenames in an in-memory project.
+Input is supplied before execution, and source and input stay in the browser.
+Changing examples resets the editor after confirming any unsaved edits; use
+the file download button to save source before leaving the page.
 
 ## Deployment
 
@@ -72,4 +105,4 @@ internal page slugs for sidebar navigation.
 
 To use a custom domain later, configure the domain on GitHub Pages and
 update `site` and `base` in `astro.config.mjs` (and the expected origin
-and path in the build smoke test).
+and path in the build smoke test and browser tests).

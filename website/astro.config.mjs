@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import react from '@astrojs/react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +15,7 @@ export default defineConfig({
   trailingSlash: 'always',
   build: { format: 'directory' },
   integrations: [
+    react(),
     starlight({
       title: 'Quix;',
       description: 'The official documentation for an intentionally inconvenient programming language.',
@@ -28,6 +30,7 @@ export default defineConfig({
       },
       sidebar: [
         'getting-started',
+        { label: 'Playground', link: '/playground/' },
         {
           label: 'The Quix Book',
           items: [{ autogenerate: { directory: 'book' } }],
@@ -43,6 +46,7 @@ export default defineConfig({
     }),
   ],
   vite: {
+    worker: { format: 'es' },
     server: {
       // Only repository sources are needed for the real, checked-in examples.
       fs: { allow: [fileURLToPath(new URL('../', import.meta.url))] },

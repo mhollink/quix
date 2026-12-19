@@ -1,0 +1,30 @@
+---
+const base = import.meta.env.BASE_URL;
+const links = [
+  { href: 'getting-started/', text: 'Learn' },
+  { href: 'reference/', text: 'Reference' },
+  { href: 'examples/', text: 'Examples' },
+  { href: 'playground/', text: 'Playground' },
+];
+---
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href={base} aria-label="Quix homepage">QUIX<span>;</span></a>
+    <nav aria-label="Main navigation">
+      {links.map(({ href, text }) => <a href={base + href} aria-current={Astro.url.pathname === base + href ? 'page' : undefined}>{text}</a>)}
+      <a href="https://github.com/mhollink/quix">GitHub</a>
+    </nav>
+  </div>
+</header>
+<style>
+  .site-header { border-bottom: 1px solid #34443b; background: #19221e; }
+  .nav-inner {
+    max-width: 77rem; margin-inline: auto; padding: 0.9rem clamp(1.25rem, 4vw, 3rem);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+  .brand { text-decoration: none; color: #e7ece3; font: 800 2rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: -0.07em; }
+  .brand span { color: #e1bf79; }
+  nav { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(0.85rem, 3vw, 2rem); }
+  nav a { text-decoration: none; color: #bdc9be; font-size: 0.9rem; }
+  nav a:hover, nav a[aria-current="page"] { color: #f0d69e; text-decoration: underline; }
+</style>

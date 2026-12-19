@@ -66,8 +66,8 @@ if (result.ok) {
 ```
 
 The relative import path assumes the importing file is at the repository root.
-A future playground can consume the generated package using its own build
-system. Applications must serve the generated JavaScript and Wasm assets
+The playground in `website/` consumes the generated package with Astro
+and Vite. Applications must serve the generated JavaScript and Wasm assets
 together, using HTTP rather than opening a local HTML file directly.
 
 ### API

@@ -9,7 +9,7 @@ const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const origin = 'https://mhollink.github.io';
 const prefix = '/quix/';
 const expected = [
-  '', 'getting-started/', 'book/', 'book/source-format/', 'book/program-structure/',
+  '', 'playground/', 'getting-started/', 'book/', 'book/source-format/', 'book/program-structure/',
   'book/variables/', 'book/expressions/', 'book/control-flow/', 'book/functions/',
   'book/collections/', 'book/pattern-matching/', 'book/modules/', 'book/pointers/',
   'book/parameters/', 'book/exceptions/', 'book/io/', 'book/diagnostics/',
@@ -55,12 +55,19 @@ for (const file of await htmlFiles(dist)) {
 
 const home = await readFile(join(dist, 'index.html'), 'utf8');
 const examples = await readFile(join(dist, 'examples/index.html'), 'utf8');
-assert.match(home, /<button[^>]*disabled[^>]*>\s*Try Quix online/);
-assert.match(examples, /<button[^>]*disabled[^>]*>\s*Try in Playground/);
-assert.ok(!(await isFile(join(dist, 'playground/index.html'))), 'Playground should not be published yet');
+assert.match(home, /href="\/quix\/playground\/"[^>]*>Try Quix online/);
+assert.match(examples, /href="\/quix\/playground\/\?example=hello\.qx"[^>]*>Try in Playground/);
+const assets = await readdir(join(dist, '_astro'));
+const worker = assets.find((file) => file.startsWith('quix.worker') && file.endsWith('.js'));
+const wasm = assets.find((file) => file.endsWith('.wasm'));
+assert.ok(worker, 'Missing bundled interpreter worker');
+assert.ok(wasm, 'Missing bundled WebAssembly module');
+assert.deepEqual((await readFile(join(dist, '_astro', wasm))).subarray(0, 4), Buffer.from([0, 97, 115, 109]));
+assert.match(await readFile(join(dist, '_astro', worker), 'utf8'), /quix_wasm_bg[^"'\s]*\.wasm/);
+
 assert.ok(await isFile(join(dist, 'pagefind/pagefind.js')), 'Missing documentation search index');
 
-console.log(`Verified ${expected.length} static routes, internal links/assets, search, and disabled playground controls.`);
+console.log(`Verified ${expected.length} static routes, internal links/assets, search, playground links, and compiled worker/Wasm assets.`);
 
 // Downloadable files must preserve all significant spacing and the final LF.
 const examplesDir = fileURLToPath(new URL('../../examples/', import.meta.url));

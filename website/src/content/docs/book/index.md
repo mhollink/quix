@@ -10,7 +10,7 @@ programming language. No prior knowledge of COBOL, PHP, C++ or F# is required.
 
 The chapters introduce the language in small, progressively less convenient
 steps. Use [Getting started](../getting-started/) to build the interpreter
-before running examples locally. The browser playground is not available yet.
+before running examples locally, or open the [browser playground](../playground/).
 
 ## Chapters
 

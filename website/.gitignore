@@ -5,3 +5,7 @@ dist/
 # These are regenerated from the authoritative repository documentation.
 src/content/docs/reference/
 src/content/docs/internals/
+
+# Playwright artifacts
+playwright-report/
+test-results/
