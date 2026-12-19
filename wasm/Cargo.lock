@@ -66,11 +66,11 @@ dependencies = [
 
 [[package]]
 name = "quix"
-version = "0.10.0"
+version = "1.0.0"
 
 [[package]]
 name = "quix-wasm"
-version = "0.10.0"
+version = "1.0.0"
 dependencies = [
  "quix",
  "serde",

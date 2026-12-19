@@ -1,1 +1,4 @@
 /target/
+
+/release-assets/
+/scripts/__pycache__/

@@ -99,6 +99,24 @@ understand what you meant. It will simply be disappointed in you.
 
 ## Getting started
 
+### Download a precompiled interpreter
+
+Choose your operating system and architecture from the [GitHub releases](https://github.com/mhollink/quix/releases).
+Extract the archive (which includes examples and the reference), open a terminal
+in that directory, and run:
+
+```sh
+./quix --version
+./quix run examples/hello.qx
+```
+
+On Windows, run `.\quix.exe --version` and `.\quix.exe run examples/hello.qx`
+in PowerShell instead. Linux archives use musl for static linking. macOS and
+Windows executables are unsigned; obtain them only from the official releases.
+Each release contains `SHA256SUMS` for checking archive integrity.
+
+### Build from source
+
 Install stable Rust and Cargo via [rustup](https://rust-lang.org/install/).
 On Ubuntu, you also need a system linker, supplied by `build-essential`.
 
@@ -137,7 +155,7 @@ quix --version
 quix run examples/hello.qx
 ```
 
-## Current status: v0.10.0
+## Current status: v1.0.0
 
 Quix supports mutable typed variables, three-valued Booleans, nested
 conditionals, COBOL-style loops, recursive functions, typed collections,
@@ -484,6 +502,13 @@ see [wasm/README.md](wasm/README.md).
 
 The documentation website can be developed independently of Rust. See
 [website/README.md](website/README.md) for local development and deployment.
+
+## Releases
+
+The release workflow validates the tag and both Cargo package versions,
+then tests and builds each native target, packages the files and creates a
+GitHub release only after all assets have been verified. See
+[RELEASING.md](RELEASING.md) for the applicable paperwork.
 
 ## License
 

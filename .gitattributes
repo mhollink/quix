@@ -1,0 +1,4 @@
+# Preserve source layout in checkouts and example archives on every platform.
+*.qx text eol=lf
+*.qxh text eol=lf
+*.qxm text eol=lf

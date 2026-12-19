@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  # A manual run builds and validates artifacts, but never publishes a release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quix-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      matrix: ${{ steps.metadata.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Validate release paperwork
+        id: metadata
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(python scripts/release.py validate --tag "$GITHUB_REF_NAME")
+          else
+            version=$(python scripts/release.py validate)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          matrix=$(python scripts/release.py matrix)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - name: Test release tooling
+        run: python -m unittest discover -s scripts -p 'test_*.py'
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install Linux static-linking tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Install Rust and target
+        shell: bash
+        run: rustup toolchain install stable --target "$TARGET"
+      - name: Test interpreter on target platform
+        shell: bash
+        run: cargo +stable test --locked --release --all-targets --target "$TARGET"
+      - name: Compile release binary
+        shell: bash
+        run: cargo +stable build --locked --release --bin quix --target "$TARGET"
+      - name: Approve and package executable
+        shell: bash
+        run: python scripts/release.py package --target "$TARGET" --version "$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quix-target-${{ matrix.target }}
+          path: release-assets/quix-*
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  assemble:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: quix-target-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify the full set of assets and calculate checksums
+        shell: bash
+        run: python scripts/release.py checksums --version "$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quix-release-bundle
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    needs: [prepare, assemble]
+    # Publishing is deliberately restricted to version tag pushes.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: quix-release-bundle
+          path: release-assets
+      - name: Verify checksums before publishing
+        working-directory: release-assets
+        run: sha256sum --check SHA256SUMS
+      - name: Publish the approved release
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          # Keep the release unpublished until every asset is present. If an upload
+          # fails, rerunning can complete the draft without touching a public release.
+          if draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" != true ]]; then
+              echo "Release $TAG already published; refusing to replace its assets."
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --verify-tag --draft \
+              --title "Quix $TAG" --notes-file "release-notes/$TAG.md"
+          fi
+          gh release upload "$TAG" release-assets/* --clobber
+          gh release edit "$TAG" --verify-tag --title "Quix $TAG" \
+            --notes-file "release-notes/$TAG.md" --draft=false

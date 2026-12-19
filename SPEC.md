@@ -1,6 +1,6 @@
 # Quix language specification
 
-**Revision:** 0.10.0
+**Revision:** 1.0.0
 
 This document describes the intended behavior of the interpreter, not
 every feature under consideration for the language.
@@ -484,4 +484,4 @@ arguments return 2. File-reading or output errors return 1.
 
 Pointer arithmetic, manual heap allocation, nested module includes,
 imports across module namespaces, general static semantic analysis and native
-code generation are not part of revision 0.10.0.
+code generation are not part of revision 1.0.0.

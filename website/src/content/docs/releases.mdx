@@ -2,14 +2,26 @@
 title: Releases
 description: Current revision, release downloads and development status.
 ---
-import { version } from '../../lib/version';
+
 
 The current Quix language implementation is **v{version}**. The website is
 published from the main branch and documents that revision, not a separately
 versioned website package.
 
-Build the CLI from source using [Getting started](../getting-started/).
-Precompiled binaries are planned for the first stable release.
+Download precompiled native interpreters from [GitHub releases](https://github.com/mhollink/quix/releases),
+or build the CLI from source using [Getting started](../getting-started/).
+The first official release is v1.0.0. The release archives include example
+programs and documentation, plus a separate SHA-256 checksum manifest.
+
+| Target              | Archive                             |
+|---------------------|-------------------------------------|
+| Linux x86-64        | `x86_64-unknown-linux-musl.tar.gz`  |
+| Linux ARM64         | `aarch64-unknown-linux-musl.tar.gz` |
+| macOS Intel         | `x86_64-apple-darwin.tar.gz`        |
+| macOS Apple Silicon | `aarch64-apple-darwin.tar.gz`       |
+| Windows x86-64      | `x86_64-pc-windows-msvc.zip`        |
+
+Each filename starts with `quix-v<version>-`.
 
 The WebAssembly adapter powers the [browser playground](../playground/), so
 you can execute source without installing a local interpreter.

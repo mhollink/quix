@@ -11,6 +11,30 @@ in Rust, and its command-line interface runs Quix source directly.
 Try Quix immediately in the [browser playground](../playground/), or install
 the CLI to run programs in your terminal.
 
+## Download the interpreter
+
+Choose the archive for your operating system and architecture on
+[GitHub releases](https://github.com/mhollink/quix/releases). Extract it and
+open a terminal in the extracted directory. The archive includes the
+interpreter, language documentation and example programs.
+
+Linux and macOS:
+
+```sh
+./quix --version
+./quix run examples/hello.qx
+```
+
+Windows (PowerShell):
+
+```powershell
+.\quix.exe --version
+.\quix.exe run examples/hello.qx
+```
+
+The release includes `SHA256SUMS` for verifying archive integrity. The
+executables are unsigned. You can also build from source as described below.
+
 ## Install from source
 
 You need Git, stable Rust and Cargo. Install the Rust toolchain from
@@ -30,8 +54,7 @@ cargo install --path .
 quix --version
 ```
 
-Precompiled binaries are planned for the first stable release. For now, you
-can also run Quix without installing it globally using Cargo.
+You can also run Quix without installing it globally using Cargo.
 
 ## Your first program
 
