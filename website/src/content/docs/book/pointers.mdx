@@ -1,0 +1,29 @@
+---
+title: 10. Pointers
+description: Take the address of a typed binding and dereference it.
+sidebar:
+  order: 10
+---
+import Example from '../../../components/Example.astro';
+
+A pointer identifies a variable's binding, not a raw memory address.
+`&$number` takes its address and `*$p` accesses the target. Assignment
+through a dereference modifies the original binding.
+
+<Example file="pointers.qx" />
+
+Output:
+
+```text
+42
+NULL
+```
+
+Pointers are typed: a pointer to INTEGER cannot refer to a STRING.
+NULL requires the pointed-to type. Copying a pointer preserves the target
+identity; it does not copy the target value.
+
+Pointers do not keep a binding alive when its last owning handle disappears.
+A pointer can become dangling after a block or function returns. Attempting
+to dereference a null or dangling pointer raises a checked runtime error.
+Pointer arithmetic, manual allocation and raw host addresses are absent.

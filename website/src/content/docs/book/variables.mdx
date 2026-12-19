@@ -1,0 +1,41 @@
+---
+title: 3. Values and variables
+description: Declare, assign and scope typed variables.
+sidebar:
+  order: 3
+---
+import Example from '../../../components/Example.astro';
+
+Quix variables begin with a dollar sign. They are declared with `LET` and
+modified with `SET`. Unlike keywords, variable names are ASCII
+case-insensitive.
+
+<Example file="arithmetic.qx" />
+
+`$Number` and `$NUMBER` refer to the same binding.
+
+| Type | Meaning |
+| --- | --- |
+| `INTEGER` | Signed 64-bit integer |
+| `STRING` | UTF-8 text |
+| `BOOLEAN` | YES, NO or PERHAPS |
+| `ARRAY OF type` | Homogeneous fixed-length array |
+| `POINTER TO type` | Typed reference to a binding or typed null |
+| `EXCEPTION` | Captured execution diagnostic |
+
+Every initializer or assignment must match the declared type exactly. Quix
+does not implicitly turn a string into a number or a number into a Boolean.
+
+## Scope
+
+Each block introduces a lexical scope. Declaring a name again in the same
+scope is an error, but inner declarations may shadow outer bindings.
+`SET` updates the nearest visible binding. When the block ends, its local
+bindings disappear.
+
+## Three-valued Booleans
+
+A Boolean can be `YES`, `NO` or `PERHAPS`. Equality compares the values
+normally; `PERHAPS` equals itself. A bare PERHAPS is not a valid condition
+for branching or looping. Compare it explicitly when you need to make a
+decision.

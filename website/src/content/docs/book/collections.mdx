@@ -1,0 +1,31 @@
+---
+title: 7. Collections
+description: Arrays, strings and two different starting indices.
+sidebar:
+  order: 7
+---
+import Example from '../../../components/Example.astro';
+
+Arrays have an explicit element type. They are homogeneous and can be nested.
+An empty integer array is written as `[INTEGER:]`.
+
+<Example file="collections.qx" />
+
+The output is:
+
+```text
+99
+Q
+3
+```
+
+Arrays start at index zero. Strings start at index one and index Unicode
+scalar values rather than bytes. LENGTH returns the element count of an
+array or the scalar count of a string.
+
+SET may replace one array element or the entire binding. Nested array access
+is supported when reading; nested indexed assignment is not. You cannot
+modify an individual character of a string.
+
+Ordinary assignments copy arrays and strings. Arrays may be replaced with
+another same-type array of a different length, but do not resize in place.

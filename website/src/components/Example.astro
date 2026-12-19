@@ -1,0 +1,36 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import { example } from '../lib/examples';
+import PlaygroundButton from './PlaygroundButton.astro';
+
+interface Props {
+  file: string;
+  // Supporting module and header files are not independent programs.
+  runnable?: boolean;
+}
+const { file, runnable = file.endsWith('.qx') } = Astro.props;
+const source = example(file);
+const download = import.meta.env.BASE_URL + `sources/${file}`;
+---
+<div class="example">
+  <Code code={source} lang="quix" meta={`title="${file}"`} />
+  <div class="example-actions">
+    {runnable && <PlaygroundButton />}
+    <a href={download} download={file}>Download source</a>
+    {runnable && <span>Browser execution is coming later.</span>}
+  </div>
+</div>
+<style>
+  .example-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--sl-color-gray-3);
+  }
+  .example-actions > * {
+    margin: 0;
+  }
+</style>

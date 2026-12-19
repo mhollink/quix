@@ -1,0 +1,35 @@
+---
+title: 11. Parameter passing
+description: Learn the inconsistent default passing modes and explicit overrides.
+sidebar:
+  order: 11
+---
+import Example from '../../../components/Example.astro';
+
+Parameter defaults intentionally depend on the declared type.
+
+| Type | Default |
+| --- | --- |
+| INTEGER, BOOLEAN, EXCEPTION | BY VALUE |
+| STRING | Alias a variable or dereference; otherwise use a private temporary |
+| ARRAY OF type | BY VALUE |
+| POINTER TO type | BY VALUE (copy pointer, not target) |
+
+<Example file="parameters.qx" />
+
+The first function changes only its local number, the second mutates
+the caller's string, and the third mutates the caller's array through an
+explicit reference parameter.
+
+```text
+1
+after
+[9, 2]
+```
+
+Use BY VALUE to force a copy, or BY REFERENCE (BY REF) to require an
+addressable argument. Explicit reference arguments must be a complete
+variable or dereference of the exact type, not a literal or indexed element.
+
+The passing mode is part of the function signature and must match between
+the prototype and definition.

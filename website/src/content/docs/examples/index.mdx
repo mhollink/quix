@@ -1,0 +1,71 @@
+---
+title: Quix by Example
+description: Programs shipped in the Quix repository, ready to run locally.
+---
+import Example from '../../../components/Example.astro';
+
+These are the actual source files shipped with the Quix interpreter.
+Install the CLI and run an example from the repository root with:
+
+```sh
+quix run examples/hello.qx
+```
+
+The playground buttons are disabled until browser execution is available.
+
+## Hello World
+
+<Example file="hello.qx" />
+
+## Arithmetic
+
+<Example file="arithmetic.qx" />
+
+## Collections
+
+<Example file="collections.qx" />
+
+## FizzBuzz with conditionals
+
+<Example file="fizzbuzz.qx" />
+
+## FizzBuzz with pattern matching
+
+<Example file="fizzbuzz-match.qx" />
+
+## Recursive factorial
+
+<Example file="factorial.qx" />
+
+## Modules
+
+<Example file="modules.qx" />
+
+The program requires its two companion files, in the same directory.
+
+<Example file="Math.qxh" />
+<Example file="Math.qxm" />
+
+## Pointers
+
+<Example file="pointers.qx" />
+
+## Parameter passing
+
+<Example file="parameters.qx" />
+
+## Exception handling
+
+<Example file="exceptions.qx" />
+
+## Interactive input
+
+<Example file="input.qx" />
+
+## The permit application
+
+A more complete program combining input, output, pattern matching,
+arithmetic and exception handling. Run it in the terminal and supply a
+name, a number of copies and YES, NO or PERHAPS.
+
+<Example file="permit.qx" />

@@ -16,6 +16,12 @@ worse.
 Quix is a hobby project. It is not intended for production, enterprise use,
 or anyone with a deadline.
 
+## Documentation
+
+Visit the [official Quix website](https://mhollink.github.io/quix/) for the
+Quix Book, language reference, examples and interpreter internals.
+The browser playground is planned, but not yet available.
+
 ## Hello World
 
 ```text
@@ -456,6 +462,7 @@ src/
 tests/             Language and CLI regression tests
 examples/          Example Quix programs
 wasm/              Browser bindings, tests and build instructions
+website/           Astro + Starlight documentation website
 ```
 
 Pipeline:
@@ -472,6 +479,9 @@ static analysis, use `cargo clippy --all-targets`.
 
 The WebAssembly crate has independent tests;
 see [wasm/README.md](wasm/README.md).
+
+The documentation website can be developed independently of Rust. See
+[website/README.md](website/README.md) for local development and deployment.
 
 ## License
 

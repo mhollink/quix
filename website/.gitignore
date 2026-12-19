@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+
+# These are regenerated from the authoritative repository documentation.
+src/content/docs/reference/
+src/content/docs/internals/

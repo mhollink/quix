@@ -1,0 +1,196 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import { example } from '../lib/examples';
+import { version } from '../lib/version';
+
+const base = import.meta.env.BASE_URL;
+const github = 'https://github.com/mhollink/quix';
+const links = [
+  { href: 'getting-started/', text: 'Learn' },
+  { href: 'reference/', text: 'Reference' },
+  { href: 'examples/', text: 'Examples' },
+];
+const principles = [
+  { number: '72', title: 'Characters per line', description: 'No continuations. No exceptions. Your editor is not the boss.' },
+  { number: '000010', title: 'Mandatory line numbers', description: 'Six decimal digits on every line, even on the empty ones.' },
+  { number: '× ÷', title: 'Actual mathematics', description: 'Multiply and divide with proper symbols. Your keyboard is insufficient.' },
+  { number: 'PERHAPS', title: 'Three-valued logic', description: 'Because sometimes even a Boolean needs to consult a committee.' },
+];
+---
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quix | Because programming wasn't difficult enough.</title>
+    <meta name="description" content="An intentionally inconvenient esoteric programming language. Built in Rust and inspired by decades of questionable decisions." />
+    <meta name="theme-color" content="#151d19" />
+    <link rel="icon" href={base + 'favicon.svg'} type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="shell nav-inner">
+        <a class="brand" href={base} aria-label="Quix homepage">QUIX<span>;</span></a>
+        <nav aria-label="Main navigation">
+          {links.map(({ href, text }) => <a href={base + href}>{text}</a>)}
+          <a href={github}>GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="shell">
+      <section class="hero">
+        <div class="intro">
+          <p class="version"><span aria-hidden="true"></span> LANGUAGE REVISION {version}</p>
+          <h1>Because programming wasn't difficult enough<span>.</span></h1>
+          <p class="lead">
+            Meet Quix, the intentionally inconvenient esoteric programming language.
+            Built in Rust. Inspired by decades of questionable decisions.
+          </p>
+          <div class="actions">
+            <a class="primary" href={base + 'getting-started/'}>Get started <span aria-hidden="true">→</span></a>
+            <button type="button" disabled>Try Quix online</button>
+          </div>
+          <p class="note">Browser playground coming soon. The terminal is operational.</p>
+        </div>
+        <div class="terminal" aria-label="Quix Hello World example">
+          <div class="terminal-bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>HELLOWORLD.QX</span>
+            <span class="terminal-tag">UTF-8</span>
+          </div>
+          <div class="source"><Code code={example('hello.qx')} lang="quix" /></div>
+          <div class="output">
+            <p class="command">$ quix run hello.qx</p>
+            <p>Hello World<span>!</span></p>
+            <p class="exit">Process exited with code 0.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="philosophy" aria-labelledby="philosophy-title">
+        <h2 id="philosophy-title">Designed to inconvenience.</h2>
+        <p>All the ceremony of COBOL, the dollar signs of PHP, the obligatory semicolons of C++, and the significant indentation of F#. In one language.</p>
+        <div class="principles">
+          {principles.map(({ number, title, description }) => (
+            <article>
+              <p class="measure">{number}</p>
+              <h3>{title}</h3>
+              <p>{description}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section class="resources" aria-labelledby="resources-title">
+        <h2 id="resources-title">Your paperwork starts here.</h2>
+        <div class="resource-grid">
+          <a href={base + 'book/'}>
+            <div><h3>The Quix Book</h3><span aria-hidden="true">→</span></div>
+            <p>A guided tour of the language, from numbered lines to exception handling.</p>
+          </a>
+          <a href={base + 'examples/'}>
+            <div><h3>Quix by Example</h3><span aria-hidden="true">→</span></div>
+            <p>Real programs. Actual output. Far more lines than strictly necessary.</p>
+          </a>
+          <a href={base + 'reference/'}>
+            <div><h3>Language reference</h3><span aria-hidden="true">→</span></div>
+            <p>The precise rules, grammar and semantics, should you wish to comply.</p>
+          </a>
+          <a href={base + 'internals/'}>
+            <div><h3>Under the hood</h3><span aria-hidden="true">→</span></div>
+            <p>Explore the Rust interpreter and its WebAssembly adapter.</p>
+          </a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="shell footer-inner">
+        <span>Quix · An esoteric programming language.</span>
+        <div><a href={base + 'releases/'}>Releases</a><a href={github}>Source on GitHub</a></div>
+      </div>
+    </footer>
+  </body>
+</html>
+<style>
+  :global(*) { box-sizing: border-box; }
+  :global(html) { color-scheme: dark; }
+  :global(body) {
+    margin: 0;
+    background: #151d19;
+    color: #e7ece3;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.65;
+  }
+  :global(a) { color: inherit; }
+  :global(a:focus-visible), :global(button:focus-visible) {
+    outline: 3px solid #e1bf79;
+    outline-offset: 4px;
+  }
+  .shell { max-width: 77rem; margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 3rem); }
+  .skip { position: absolute; top: -10rem; left: 1rem; padding: 0.5rem; background: #151d19; z-index: 3; }
+  .skip:focus { top: 0.5rem; }
+  .site-header { border-bottom: 1px solid #34443b; background: #19221e; }
+  .nav-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 0.9rem; }
+  .brand { text-decoration: none; font: 800 2rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: -0.07em; }
+  .brand span, h1 span { color: #e1bf79; }
+  nav { display: flex; align-items: center; flex-wrap: wrap; gap: clamp(0.85rem, 3vw, 2rem); }
+  nav a, footer a { text-decoration: none; color: #bdc9be; font-size: 0.9rem; }
+  nav a:hover, footer a:hover { color: #f0d69e; text-decoration: underline; }
+  .hero { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr); align-items: center; gap: clamp(2rem, 5vw, 4rem); padding-block: clamp(3rem, 7vw, 6rem); }
+  .version { display: flex; align-items: center; gap: 0.6rem; color: #e1bf79; font: 600 0.78rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.09em; }
+  .version span { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #a4ca95; }
+  h1 { font-size: clamp(2.6rem, 4.65vw, 4.65rem); line-height: 1.065; letter-spacing: -0.055em; margin: 1rem 0 1.5rem; max-width: 14ch; }
+  .lead { font-size: clamp(1.05rem, 1.6vw, 1.2rem); max-width: 42ch; color: #bfcbbe; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1.8rem; }
+  .actions > * { font: 650 0.95rem/1.5 system-ui, sans-serif; padding: 0.8rem 1.15rem; border-radius: 0.3rem; }
+  .primary { background: #e1bf79; color: #151d19; text-decoration: none; display: inline-flex; gap: 1rem; }
+  .primary:hover { background: #f1d8a1; }
+  .actions button { border: 1px solid #62736a; background: transparent; color: #a2b0a5; cursor: not-allowed; }
+  .note { font-size: 0.82rem; color: #a4b2a7; }
+  .terminal { min-width: 0; border: 1px solid #526257; border-radius: 0.6rem; background: #101914; box-shadow: 0 1.5rem 5rem #08110c70; overflow: hidden; }
+  .terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.9rem 1rem; background: #24312a; font: 600 0.72rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; color: #c9d4c8; }
+  .lights { display: flex; gap: 0.35rem; }
+  .lights i { height: 0.5rem; width: 0.5rem; border-radius: 50%; background: #768a7a; }
+  .lights i:first-child { background: #e1bf79; }
+  .terminal-tag { color: #a5b6a8; }
+  .source { padding: 1rem; overflow: auto; }
+  .source :global(.expressive-code) { font-size: 0.8rem; }
+  .output { padding: 1rem 1.25rem; border-top: 1px solid #34443b; font: 0.9rem/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; color: #b7dba4; }
+  .output p { margin: 0.35rem 0; }
+  .command, .exit { color: #a4b2a7; }
+  .exit { font-size: 0.8rem; }
+  h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -0.035em; line-height: 1.2; margin: 0 0 0.7rem; }
+  .philosophy { padding-block: 2rem 3.5rem; border-top: 1px solid #34443b; }
+  .philosophy > p { max-width: 65ch; color: #bfcbbe; }
+  .principles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 2rem; border: 1px solid #34443b; border-radius: 0.35rem; }
+  .principles article { padding: 1.25rem; }
+  .principles article + article { border-inline-start: 1px solid #34443b; }
+  .measure { color: #e1bf79; font: 700 clamp(1.25rem, 2vw, 1.75rem)/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; margin: 0; }
+  h3 { font-size: 1.04rem; margin: 0.7rem 0 0.35rem; line-height: 1.35; }
+  .principles article p:last-child, .resource-grid p { font-size: 0.92rem; color: #bfcbbe; margin: 0.4rem 0 0; }
+  .resources { padding-block: 0.5rem 4rem; }
+  .resource-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; margin-top: 1.5rem; }
+  .resource-grid a { padding: 1.25rem; border: 1px solid #34443b; border-radius: 0.35rem; text-decoration: none; background: #19221e; }
+  .resource-grid a:hover { border-color: #e1bf79; }
+  .resource-grid a > div { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
+  .resource-grid h3 { margin-top: 0; color: #e1bf79; }
+  .resource-grid span { color: #e1bf79; }
+  footer { border-top: 1px solid #34443b; color: #a4b2a7; font-size: 0.85rem; }
+  .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding-block: 1.5rem; }
+  .footer-inner div { display: flex; gap: 1.5rem; }
+  @media (max-width: 58rem) {
+    .hero { grid-template-columns: 1fr; }
+    h1 { max-width: 18ch; }
+    .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .principles article:nth-child(3) { border-inline-start: 0; }
+    .principles article:nth-child(n+3) { border-top: 1px solid #34443b; }
+  }
+  @media (max-width: 32rem) {
+    .principles, .resource-grid { grid-template-columns: 1fr; }
+    .principles article:nth-child(n+2) { border-top: 1px solid #34443b; border-inline-start: 0; }
+    .terminal-tag { display: none; }
+    .source { padding: 0.6rem; }
+    .source :global(.expressive-code) { --ec-codeFontSize: 0.73rem; }
+  }
+</style>

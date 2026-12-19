@@ -1,0 +1,24 @@
+---
+title: 6. Functions and recursion
+description: Declare a function before defining it.
+sidebar:
+  order: 6
+---
+import Example from '../../../components/Example.astro';
+
+Local functions require an exact prototype inside the declaration division.
+The prototype includes its parameter types, passing modes and return type.
+It is indented with two spaces rather than the usual four.
+
+<Example file="factorial.qx" />
+
+The definition appears after the procedure's compulsory exit. Function names
+are case-sensitive. Each call creates an isolated invocation frame; locally
+declared variables cannot be accessed directly from the caller or vice versa.
+
+RETURN must supply a value of the declared return type. Falling through
+without returning is an execution error. Recursive and mutually recursive
+calls are allowed, up to 64 simultaneously active function calls.
+
+The example prints `120`. Functions may share caller storage indirectly
+through [parameters](../parameters/) and [pointers](../pointers/).

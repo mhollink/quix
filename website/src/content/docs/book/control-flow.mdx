@@ -1,0 +1,29 @@
+---
+title: 5. Control flow
+description: Branch with IF and repeat with PERFORM VARYING.
+sidebar:
+  order: 5
+---
+import Example from '../../../components/Example.astro';
+
+Conditions use `IF expression THEN;`, with an optional `OTHERWISE;`
+and a mandatory `END IF;`. Both indentation and the explicit end marker
+are required.
+
+Only YES selects the first branch and only NO selects the alternative.
+PERHAPS and non-Boolean conditions fail at runtime.
+
+## Loops
+
+`PERFORM VARYING` uses a previously declared INTEGER counter. The
+FROM and BY expressions are evaluated once, the step cannot be zero,
+and the UNTIL condition is tested before every iteration.
+
+<Example file="fizzbuzz.qx" />
+
+The loop stops when UNTIL evaluates to YES. After each completed iteration,
+the saved step is added to the current counter. The final counter remains
+visible. Negative steps are allowed.
+
+There is no implicit iteration limit. You are responsible for making the
+condition eventually true.

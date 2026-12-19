@@ -1,0 +1,35 @@
+/* The documentation shares the homepage's amber and forest-terminal palette,
+   with a separate high-contrast palette for light mode. */
+:root {
+  --sl-color-accent-low: #44351f;
+  --sl-color-accent: #d6ae64;
+  --sl-color-accent-high: #f3d9a1;
+  --sl-color-white: #f4f4e9;
+  --sl-color-gray-1: #e2e8de;
+  --sl-color-gray-2: #c6d0c4;
+  --sl-color-gray-3: #a4b2a7;
+  --sl-color-gray-4: #64746a;
+  --sl-color-gray-5: #35423b;
+  --sl-color-gray-6: #202c26;
+  --sl-color-black: #151d19;
+  --sl-content-width: 48rem;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #f4e7cd;
+  --sl-color-accent: #775019;
+  --sl-color-accent-high: #4a2d0b;
+  --sl-color-white: #17241d;
+  --sl-color-gray-1: #26382e;
+  --sl-color-gray-2: #43534a;
+  --sl-color-gray-3: #56665c;
+  --sl-color-gray-4: #78867b;
+  --sl-color-gray-5: #c8d1c5;
+  --sl-color-gray-6: #e7ece4;
+  --sl-color-gray-7: #f4f6ef;
+  --sl-color-black: #fcfcf6;
+}
+.site-title {
+  font-family: var(--sl-font-mono);
+  font-weight: 800;
+  letter-spacing: -0.07em;
+}

@@ -1,0 +1,27 @@
+---
+title: 2. Program structure
+description: Understand the divisions and compulsory closing statements of a Quix program.
+sidebar:
+  order: 2
+---
+import Example from '../../../components/Example.astro';
+
+Every program starts with the identification division and an exact program
+name. It then may include headers and declare functions before the procedure
+division.
+
+<Example file="hello.qx" />
+
+The procedure division is where the executable statements begin. All its
+top-level statements are indented by four spaces after the separator.
+
+A program must finish its procedure with `EXIT PROGRAM WITH` and an integer
+status from 0 to 255. Local function definitions, if any, come after that exit
+and before `END PROGRAM`.
+
+The closing program name must exactly match the name in `PROGRAM-ID.`.
+Keywords and program names are case-sensitive, and all statements and block
+markers end in semicolons. Numbered spacers are allowed between them.
+
+The explicit exit prevents the interpreter from needing to guess when you
+have completed the paperwork.

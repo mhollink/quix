@@ -1,0 +1,31 @@
+---
+title: 4. Expressions
+description: Use actual mathematical symbols and period-based concatenation.
+sidebar:
+  order: 4
+---
+import Example from '../../../components/Example.astro';
+
+Quix accepts signed integer arithmetic, and uses the symbols you probably
+learned at primary school.
+
+<Example file="arithmetic.qx" />
+
+| Precedence (high to low) | Operators |
+| --- | --- |
+| Postfix | Indexing `[index]` |
+| Unary | Minus, address-of `&`, dereference `*` |
+| Multiplication | `×`, `÷`, `%` |
+| Addition | `+`, `-` |
+| Concatenation | `.` |
+| Comparisons | `==`, `!=`, `IS EQUAL TO`, `IS NOT EQUAL TO`, `<`, `<=`, `>`, `>=` |
+
+Parentheses override precedence. Binary operators at the same precedence
+associate left to right. Integer division truncates toward zero and arithmetic
+overflow, division by zero and remainder by zero are runtime errors.
+
+The period creates a string from the printable representation of both
+operands. A plus sign never concatenates strings.
+
+The ASCII asterisk is reserved for dereferencing pointers. A single slash
+is not an arithmetic operator. The interpreter will not negotiate.

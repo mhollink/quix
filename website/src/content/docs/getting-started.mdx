@@ -1,0 +1,71 @@
+---
+title: Getting started
+description: Install Quix and run your first numbered program.
+---
+import Example from '../../components/Example.astro';
+
+Quix is a hobby language for programmers who believe that every convenience
+should be accompanied by additional administration. The interpreter is written
+in Rust, and its command-line interface runs Quix source directly.
+
+## Install from source
+
+You need Git, stable Rust and Cargo. Install the Rust toolchain from
+[rustup](https://rustup.rs/). On Ubuntu, install a system linker if necessary:
+
+```sh
+sudo apt install build-essential
+```
+
+Clone Quix, build it, and install the command-line program:
+
+```sh
+git clone https://github.com/mhollink/quix.git
+cd quix
+cargo test --all-targets
+cargo install --path .
+quix --version
+```
+
+Precompiled binaries are planned for the first stable release. For now, you
+can also run Quix without installing it globally using Cargo.
+
+## Your first program
+
+Save the following as `hello.qx`, using UTF-8 and a final newline. The Download source link preserves the exact
+file, including its required final newline. If you copy the displayed code,
+make sure your editor adds that newline when saving.
+
+<Example file="hello.qx" />
+
+Execute it:
+
+```sh
+quix run hello.qx
+```
+
+```text
+Hello World!
+```
+
+Seven numbered lines. One message. A triumph of bureaucracy.
+
+## Check without running
+
+```sh
+quix check hello.qx
+```
+
+This checks physical layout, syntax and module declarations, but does not
+execute the program or perform a separate static type-checking pass.
+
+If you have not installed Quix globally, run the included example from your
+repository checkout instead:
+
+```sh
+cargo run -- run examples/hello.qx
+cargo run -- check examples/hello.qx
+```
+
+Continue with [The Quix Book](../book/) to learn the language in order, or go
+straight to [Quix by Example](../examples/).

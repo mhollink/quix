@@ -1,0 +1,23 @@
+---
+title: 8. Pattern matching
+description: Match expressions against literal, wildcard, binding or array patterns.
+sidebar:
+  order: 8
+---
+import Example from '../../../components/Example.astro';
+
+MATCH evaluates its subjects just once and attempts each arm in order.
+Exactly one pattern per subject is required.
+
+<Example file="fizzbuzz-match.qx" />
+
+Patterns can be exact literals, `_` to match anything, `$name` to bind a
+value, or a recursively structured array pattern of an exact length.
+The first successful arm wins, and bindings stay within that arm.
+
+An arm can execute a single supported inline statement after `=>`, or
+begin a nested block with `=>;`. Arm indentation is one level deeper than
+MATCH. Nested arm statements are indented a further level.
+
+There is no fallthrough and no static exhaustiveness check. If no arm
+matches, the interpreter raises a runtime error.

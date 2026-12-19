@@ -1,0 +1,27 @@
+---
+title: 12. Exception handling
+description: Attempt an operation, catch a diagnostic and finish the paperwork.
+sidebar:
+  order: 12
+---
+import Example from '../../../components/Example.astro';
+
+ATTEMPT contains one or more CATCH clauses followed by a compulsory FINALLY,
+which may be empty. Every body is indented one level deeper than its marker.
+
+<Example file="exceptions.qx" />
+
+CATCH RUNTIME handles interpreter-generated execution errors. CATCH EXCEPTION
+handles user-thrown exceptions. CATCH ANY handles either and must be last.
+Each selector may occur at most once.
+
+The chosen handler declares its diagnostic as an EXCEPTION variable.
+MESSAGE, PHASE and DIAGNOSTIC expose its information.
+
+THROW EXCEPTION WITH accepts a string to create a diagnostic, or an existing
+EXCEPTION to propagate it without changing its original location.
+
+FINALLY runs once even if the body returns or an uncaught error occurs.
+An error or return in FINALLY replaces the pending outcome. Exception handling
+does not undo earlier assignments, input or output. Layout, lexer, parser and
+link errors occur before execution and cannot be caught.

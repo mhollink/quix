@@ -1,0 +1,39 @@
+---
+title: 13. Input and output
+description: Read typed terminal input and display output.
+sidebar:
+  order: 13
+---
+import Example from '../../../components/Example.astro';
+
+DISPLAY writes a value and a newline, flushing the output before the next
+instruction. ACCEPT INPUT INTO reads a line into an existing variable.
+
+<Example file="input.qx" />
+
+Run this program locally and type a name when prompted. Or provide input
+using a pipe:
+
+```sh
+printf 'Marcel\n' | quix run examples/input.qx
+```
+
+```text
+What is your name?
+Hello, Marcel!
+```
+
+STRING accepts any valid UTF-8 line, including an empty one.
+INTEGER accepts signed decimal digits in range. BOOLEAN accepts exactly
+YES, NO or PERHAPS. Other destination types are unsupported.
+
+Input is data, not source: line numbers and semicolons are not required.
+ACCEPT preserves whitespace except for the line ending. A failed conversion
+consumes the line but leaves the variable unchanged.
+
+All functions and modules share the same streams. Input errors may be
+caught with CATCH RUNTIME or CATCH ANY.
+
+The [WebAssembly adapter](../../internals/webassembly/) uses the same
+interpreter, but requires the browser host to supply input before execution.
+The planned playground will use this adapter.

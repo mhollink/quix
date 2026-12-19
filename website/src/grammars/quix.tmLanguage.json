@@ -1,0 +1,26 @@
+{
+  "name": "quix",
+  "scopeName": "source.quix",
+  "patterns": [
+    { "match": "^\\d{6}(?= |$)", "name": "constant.numeric.line-number.quix" },
+    { "match": "//.*$", "name": "comment.line.double-slash.quix" },
+    {
+      "begin": "\"",
+      "end": "\"",
+      "name": "string.quoted.double.quix",
+      "patterns": [
+        { "match": "\\\\[\\\\\"n]", "name": "constant.character.escape.quix" }
+      ]
+    },
+    { "match": "\\$[A-Za-z_][A-Za-z0-9_]*", "name": "variable.other.quix" },
+    { "match": "\\b(?:YES|NO|PERHAPS|NULL)\\b", "name": "constant.language.quix" },
+    { "match": "\\b(?:INTEGER|STRING|BOOLEAN|ARRAY|POINTER|EXCEPTION)\\b", "name": "storage.type.quix" },
+    {
+      "match": "\\b(?:IDENTIFICATION|DECLARATION|PROCEDURE|DIVISION|PROGRAM-ID|HEADER-ID|MODULE-ID|PROGRAM|INCLUDE|DECLARE|FUNCTION|RETURNS|RETURN|END|LET|SET|TO|OF|BY|VALUE|REF|REFERENCE|DISPLAY|ACCEPT|INPUT|INTO|EXIT|WITH|IF|THEN|OTHERWISE|PERFORM|VARYING|FROM|UNTIL|MATCH|ATTEMPT|CATCH|FINALLY|THROW|RUNTIME|ANY|HEADER|MODULE|IS|NOT|EQUAL)\\b",
+      "name": "keyword.control.quix"
+    },
+    { "match": "\\b(?:LENGTH|PHASE|MESSAGE|DIAGNOSTIC)\\b", "name": "support.function.quix" },
+    { "match": "\\b[0-9]+\\b", "name": "constant.numeric.quix" },
+    { "match": "=>|==|!=|<=|>=|::|[+×÷%.*&<>\\-=]", "name": "keyword.operator.quix" }
+  ]
+}

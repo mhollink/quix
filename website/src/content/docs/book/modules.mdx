@@ -1,0 +1,41 @@
+---
+title: 9. Modules and headers
+description: Separate signatures from implementations in independently numbered files.
+sidebar:
+  order: 9
+---
+import Example from '../../../components/Example.astro';
+
+To share functions across programs, write a header file and a corresponding
+module file. Both file names and declarations must match exactly.
+
+## The header
+
+<Example file="Math.qxh" />
+
+The header declares function signatures. It uses its own line numbers and
+a two-space indent for the prototypes.
+
+## The module
+
+<Example file="Math.qxm" />
+
+The module defines every declared function and cannot add undeclared ones.
+It has no procedure division.
+
+## The program
+
+<Example file="modules.qx" />
+
+Place all three files in the same directory and run:
+
+```sh
+quix run modules.qx
+```
+
+Output: `42`.
+
+An imported function is called using its case-sensitive namespace.
+The interpreter resolves included files relative to the main program,
+so arbitrary paths and directory separators are forbidden. Modules cannot
+include other modules or call functions in another namespace.
